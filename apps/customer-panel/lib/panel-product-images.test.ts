@@ -22,7 +22,7 @@ test("unknown, foreign, private, noncanonical and external sources keep their or
   for (const url of [source.replace(STORE, OTHER), source.replace("https:", "http:"),
     source.replace("media.saas-staging.celebix.site", "media.saas-staging.celebix.site.evil.test"),
     source.replace(".site/", ".site:443/"), source.replace("https://", "https://user:pass@"),
-    source + "?download=1", source + "#image", source.replace(".webp", ".svg"),
+    source + "?download=1", source + "#image", source + "?", source + "#", source.replace(".webp", ".svg"),
     source.replace("/products/", "/private/"), source.replace(PRODUCT, "not-a-uuid"),
     source.replace("/products/", "/x/../products/"), source.replace(FILE, "%31" + FILE.slice(1)),
     "/api/private-media", "data:image/png;base64,AA", "https://127.0.0.1/file.jpg"]) {

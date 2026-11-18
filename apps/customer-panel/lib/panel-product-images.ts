@@ -13,7 +13,8 @@ export const panelProductImagePatterns = [{
 function publicProductStore(source: string): string | undefined {
   let url: URL;
   try { url = new URL(source); } catch { return undefined; }
-  if (url.origin !== mediaOrigin || url.href !== source || url.username || url.password || url.search || url.hash) return undefined;
+  if (url.origin !== mediaOrigin || url.href !== source || source !== mediaOrigin + url.pathname
+    || url.username || url.password || url.search || url.hash) return undefined;
   return productRaster.exec(url.pathname)?.[1];
 }
 
