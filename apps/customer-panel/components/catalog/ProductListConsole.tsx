@@ -45,6 +45,7 @@ import type {
 } from "@celebix/saas-contracts";
 import { catalogProductListQueryDigest } from "@celebix/saas-contracts";
 
+import { ProductThumbnailPhoto } from "@/components/shared/ProductThumbnail";
 import { PanelTopbarBridge } from "@/components/panel/PanelTopbarChrome";
 import { PermanentDeleteDialog } from "@/components/shared/PermanentDeleteDialog";
 import { ProductCategoryRankConsole } from "@/components/catalog/ProductCategoryRankConsole";
@@ -215,25 +216,28 @@ function projectRows(
   })));
 }
 
-function ProductThumbnail({ product, featuredImage }: Readonly<{ product: Product; featuredImage?: ProductFeaturedImage }>) {
+function ProductThumbnail({ product, featuredImage, storeId, eager }: Readonly<{ product: Product; featuredImage?: ProductFeaturedImage; storeId?: string; eager: boolean }>) {
   if (featuredImage === undefined) {
     return <span className="product-placeholder" aria-hidden="true"><Package /></span>;
   }
   return (
     <span className="product-thumbnail">
       <span className="product-thumbnail-fallback" aria-hidden="true"><Package /></span>
-      <img
-        src={featuredImage.publicUrl}
+      <ProductThumbnailPhoto
+        key={`${storeId ?? ""}:${featuredImage.publicUrl}`}
+        imageUrl={featuredImage.publicUrl}
+        storeId={storeId}
         alt={featuredImage.altText || `${product.title} ürün görseli`}
-        loading="lazy"
-        decoding="async"
-        onError={(event) => { event.currentTarget.hidden = true; }}
+        className=""
+        loading={eager ? "eager" : "lazy"}
+        fallback={null}
       />
     </span>
   );
 }
 
 export function ProductListConsole({
+  storeId,
   canManage = false,
   canArchive = false,
   canDelete = false,
@@ -241,7 +245,7 @@ export function ProductListConsole({
   initialQuery = Object.freeze({ sort: "updated-desc" }),
   initialPageSize = 20,
   initialCursor,
-}: Readonly<{ canManage?: boolean; canArchive?: boolean; canDelete?: boolean; canImport?: boolean; initialQuery?: CatalogProductListQuery; initialPageSize?: CatalogProductPageSize; initialCursor?: string }>) {
+}: Readonly<{ storeId?: string; canManage?: boolean; canArchive?: boolean; canDelete?: boolean; canImport?: boolean; initialQuery?: CatalogProductListQuery; initialPageSize?: CatalogProductPageSize; initialCursor?: string }>) {
   const [filter, setFilter] = useState<Filter>(initialQuery.status ?? "all");
   const [stockFilter, setStockFilter] = useState<StockFilter>(initialQuery.stock ?? "all");
   const [categoryId, setCategoryId] = useState(initialQuery.categoryId ?? "");
@@ -259,6 +263,7 @@ export function ProductListConsole({
   const [appliedPage, setAppliedPage] = useState<string>();
   const [summary, setSummary] = useState<CatalogDashboardSummary>();
   const [summaryState, setSummaryState] = useState<SummaryState>("loading");
+  const summarySequence = useRef(0);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [bulkAction, setBulkAction] = useState<BulkAction>("");
   const [nextCursor, setNextCursor] = useState<string>();
@@ -319,6 +324,8 @@ export function ProductListConsole({
     return request;
   }, []);
 
+  useEffect(() => () => { summarySequence.current += 1; }, []);
+
   const load = useCallback(async (options: LoadOptions = {}): Promise<LoadResult> => {
     if (options.cursor !== undefined && options.cursor !== currentCursorRef.current && rowsStaleRef.current) return "blocked";
     const sequence = options.mutationToken === undefined
@@ -337,22 +344,18 @@ export function ProductListConsole({
         pageSize: pageSizeRef.current,
         ...(cursor === undefined ? {} : { cursor }),
       });
-      const [listOutcome, summaryOutcome] = await Promise.allSettled([
-        catalogApi.listProducts(input),
-        cursor === undefined ? catalogApi.getDashboardSummary() : Promise.resolve(undefined),
-      ]);
-      if (!operationCoordinator.current.isCurrentRead(sequence)) return "stale";
+      const products = catalogApi.listProducts(input);
       if (cursor === undefined) {
-        if (summaryOutcome.status === "fulfilled" && summaryOutcome.value !== undefined) {
-          setSummary(summaryOutcome.value);
-          setSummaryState("ready");
-        } else {
-          setSummary(undefined);
-          setSummaryState("unavailable");
-        }
+        const requestedSummary = ++summarySequence.current;
+        const showSummary = (value?: CatalogDashboardSummary) => {
+          if (requestedSummary !== summarySequence.current) return;
+          setSummary(value);
+          setSummaryState(value === undefined ? "unavailable" : "ready");
+        };
+        void catalogApi.getDashboardSummary().then(showSummary, () => showSummary());
       }
-      if (listOutcome.status === "rejected") throw listOutcome.reason;
-      const result = listOutcome.value;
+      const result = await products;
+      if (!operationCoordinator.current.isCurrentRead(sequence)) return "stale";
       const projected = projectRows(result.items, result.featuredImages, result.variantSummaries);
       if (!operationCoordinator.current.isCurrentRead(sequence)) return "stale";
       setRows(projected);
@@ -916,10 +919,10 @@ export function ProductListConsole({
             <caption className="sr-only">Ürünler</caption>
             <thead><tr><th scope="col">Seç</th><th scope="col">Ürün</th><th scope="col">SKU</th><th scope="col">Fiyat</th><th scope="col">Stok</th><th scope="col">Durum</th><th scope="col">Yayında</th><th scope="col">İşlemler</th></tr></thead>
             <tbody>
-              {visibleRows.map(({ product, variant, featuredImage }) => (
+              {visibleRows.map(({ product, variant, featuredImage }, index) => (
                 <tr key={product.id} className={selected.includes(product.id) ? "is-selected" : undefined}>
                   <td data-label="Seç"><label className="catalog-checkbox-hit"><input type="checkbox" disabled={busy || product.status === "archived"} checked={selected.includes(product.id)} onChange={(event) => setSelected((current) => event.target.checked ? Object.freeze([...current, product.id]) : Object.freeze(current.filter((id) => id !== product.id)))} aria-label={`${product.title} ürününü seç`} /></label></td>
-                  <td data-label="Ürün"><Link className="product-link" href={`/products/${product.id}`}><ProductThumbnail product={product} featuredImage={featuredImage} /><span><strong>{product.title}</strong></span></Link></td>
+                  <td data-label="Ürün"><Link className="product-link" href={`/products/${product.id}`}><ProductThumbnail product={product} featuredImage={featuredImage} storeId={storeId} eager={index < 4} /><span><strong>{product.title}</strong></span></Link></td>
                   <td data-label="SKU"><span className="mono-value">{variant?.sku ?? "—"}</span></td>
                   <td data-label="Fiyat">{compareAtPrice(variant) !== undefined ? <del>{money(compareAtPrice(variant), product.currency)}</del> : null}<span className="product-price">{money(sellingPrice(variant), product.currency)}</span></td>
                   <td data-label="Stok"><span className={productStockPresentation(variant).className}>{productStockPresentation(variant).label}</span></td>

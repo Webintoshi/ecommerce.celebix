@@ -148,11 +148,12 @@ test("archived rows retain permanent deletion and restore as independent capabil
 test("server product page derives deletion capability independently from archive and manage", async () => {
   for (const [role, expected] of [["store_owner", true], ["admin", true], ["editor", false], ["analyst", false], ["cashier", true]] as const) {
     const Page = compile("app/(panel)/products/page.tsx", {
-      "@/lib/server-access": { requireServerPanelAccess: async () => ({ tenantContext: { membership: { role } } }) },
+      "@/lib/server-access": { requireServerPanelAccess: async () => ({ tenantContext: { store: { id: ID }, membership: { role } } }) },
       "@/components/catalog/ProductListConsole": { ProductListConsole: () => null },
     }).default;
     const element = await Page({});
     assert.equal(element.props.canDelete, expected, role);
+    assert.equal(element.props.storeId, ID, "thumbnail scope comes from the authorized server tenant");
   }
 });
 

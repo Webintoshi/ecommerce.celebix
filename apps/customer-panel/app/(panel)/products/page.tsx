@@ -17,6 +17,7 @@ export default async function ProductsPage({
   const initial = parseProductListUrlState(parameters);
   return (
     <ProductListConsole
+      storeId={tenantContext.store.id}
       initialQuery={initial.query}
       initialPageSize={initial.pageSize}
       initialCursor={initial.cursor}

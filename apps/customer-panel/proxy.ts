@@ -5,6 +5,7 @@ import {
   type PostgresAdminDomainRepository,
 } from "@celebix/saas-data";
 import { applySecurityHeaders } from "../../packages/platform-config/src/http-security.ts";
+import { isPanelProductImageRequest } from "./lib/panel-product-images.ts";
 
 type AdminHostGateRuntime = Readonly<{
   access: Readonly<{ panelOrigin: string }>;
@@ -45,6 +46,12 @@ function continuePage(request: NextRequest): NextResponse {
 
 export function createCustomerPanelProxy(dependencies: AdminHostGateDependencies) {
   return async (request: NextRequest): Promise<NextResponse> => {
+    if (request.nextUrl.pathname === "/_next/image") {
+      if (!["GET", "HEAD"].includes(request.method) || !isPanelProductImageRequest(request.nextUrl.searchParams)) {
+        return securePanelDocument(request, new NextResponse("Invalid image request", { status: 400, headers: { "cache-control": "no-store" } }));
+      }
+      return continuePage(request);
+    }
     if (request.nextUrl.pathname !== "/" && request.nextUrl.pathname !== "/login") return continuePage(request);
     const originalHost = request.headers.get("host");
     if (dependencies.development === true && originalHost !== null && LOCAL_DEVELOPMENT_HOSTS.has(originalHost)) {
@@ -81,4 +88,4 @@ const defaultProxy = createCustomerPanelProxy({
 
 export function proxy(request: NextRequest): Promise<NextResponse> { return defaultProxy(request); }
 
-export const config = { matcher: ["/((?!api(?:/|$)|auth(?:/|$)|_next(?:/|$)|favicon.ico).*)"] };
+export const config = { matcher: ["/_next/image", "/((?!api(?:/|$)|auth(?:/|$)|_next(?:/|$)|favicon.ico).*)"] };

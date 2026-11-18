@@ -230,3 +230,19 @@ test('panel page pathname comes from the proxy and cannot be spoofed by a cashie
   }
   assert.equal(resolutions,0);
 });
+
+test("image optimization matches separately and rejects arbitrary remote or private paths without host/session work",async()=>{
+ let resolutions=0;
+ const handler=createCustomerPanelProxy({clock:()=>NOW,async resolveRuntime(){resolutions++;throw Error("must not resolve");}});
+ const source="https://media.saas-staging.celebix.site/stores/ff465e64-1491-40ef-8840-c66281155a1d/products/92726f06-8871-48d6-ae09-d3f3d8aa03e6/11111111-1111-4111-8111-111111111111.webp";
+ for(const url of [source,"https://evil.example/image.jpg","http://127.0.0.1/private",source.replace("/products/","/private/")]){
+  const path=`/_next/image?${new URLSearchParams({url,w:"48",q:"75"})}`;
+  assert.equal(unstable_doesMiddlewareMatch({config,url:`https://panel.example${path}`}),true);
+  const response=await handler(request(ENVIRONMENTS[0].tenant,path));
+  assert.equal(response.status,url===source?200:400);
+  assert.equal(response.headers.get("x-middleware-next"),url===source?"1":null);
+ }
+ const invalidMethod=new NextRequest(`https://panel.example/_next/image?${new URLSearchParams({url:source,w:"48",q:"75"})}`,{method:"POST"});
+ assert.equal((await handler(invalidMethod)).status,400);
+ assert.equal(resolutions,0);
+});

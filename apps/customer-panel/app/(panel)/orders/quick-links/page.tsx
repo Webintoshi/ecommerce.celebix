@@ -6,5 +6,5 @@ export const dynamic = "force-dynamic";
 
 export default async function InStoreSalesPage() {
   const access = await requireServerPanelAccess();
-  return <InStoreSalesConsole accountingAvailable={hasCommercialCapability(access.tenantContext.entitlements, "accounting")} cashierAvailable={hasCommercialCapability(access.tenantContext.entitlements, "cashier")} />;
+  return <InStoreSalesConsole storeId={access.tenantContext.store.id} accountingAvailable={hasCommercialCapability(access.tenantContext.entitlements, "accounting")} cashierAvailable={hasCommercialCapability(access.tenantContext.entitlements, "cashier")} />;
 }

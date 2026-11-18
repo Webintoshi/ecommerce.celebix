@@ -9,11 +9,54 @@ const product={id:ID,title:"Örnek ürün",slug:"ornek",description:null,currenc
 const summary={totalProducts:4,activeProducts:3,draftProducts:1,outOfStockVariants:0,productsWithoutMedia:1,activeMedia:4,activeVariants:4,productLimit:100};
 function deferred<T=any>(){let resolve!:(value:T)=>void,reject!:(error:unknown)=>void;const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return{promise,resolve,reject};}
 function button(host:HTMLElement,label:string){const found=Array.from(host.querySelectorAll("button")).find(node=>node.getAttribute("aria-label")===label||node.textContent?.trim()===label);assert.ok(found,label);return found;}
-function productConsole(listProducts:(input:any)=>Promise<any>){return compile("components/catalog/ProductListConsole.tsx",{
- "@/lib/catalog-ui/client":{catalogApi:{listProducts,getDashboardSummary:async()=>summary},CatalogApiError:class extends Error{}},
+function productConsole(listProducts:(input:any)=>Promise<any>,getDashboardSummary:()=>Promise<any>=async()=>summary){return compile("components/catalog/ProductListConsole.tsx",{
+ "@/lib/catalog-ui/client":{catalogApi:{listProducts,getDashboardSummary},CatalogApiError:class extends Error{}},
  "@/lib/catalog-onboarding-ui/client":{catalogOnboardingClient:{getOptions:async()=>({categories:[],resources:[],channels:[]})}},
  "@/components/catalog/ProductCategoryRankConsole":{ProductCategoryRankConsole:()=>null},
 }).ProductListConsole;}
+
+test("product rows and their photos render while dashboard counts are still pending",async()=>{
+ const pending=deferred();
+ const Component=productConsole(async()=>({items:[product],catalogTotal:4,featuredImages:{[ID]:{publicUrl:"https://media.example.test/product.webp",altText:"Ürün fotoğrafı"}}}),()=>pending.promise);
+ await withEditor(async({container,render})=>{
+  await render(React.createElement(Component));
+  assert.ok(container.querySelector("tbody tr"),"dashboard aggregation must not hold back product rows");
+  assert.ok(container.querySelector('tbody img[alt="Ürün fotoğrafı"]'));
+  await React.act(async()=>pending.resolve(summary));
+  assert.equal(container.querySelector('[data-summary-filter="total"] .product-stat-value')?.textContent,"4");
+ });
+});
+
+test("an older dashboard response cannot overwrite a newer refresh summary",async()=>{
+ const old=deferred(),current=deferred();let summaries=0;
+ const Component=productConsole(async()=>({items:[product],catalogTotal:4}),()=>++summaries===1?old.promise:current.promise);
+ await withEditor(async({container,render,click})=>{
+  await render(React.createElement(Component));
+  assert.ok(container.querySelector("tbody tr"));
+  await click(button(container,"Ürün listesini yenile"));
+  await React.act(async()=>current.resolve({...summary,totalProducts:9}));
+  await React.act(async()=>old.resolve(summary));
+  assert.equal(container.querySelector('[data-summary-filter="total"] .product-stat-value')?.textContent,"9");
+ });
+});
+
+test("visible catalog photos are eager small renditions while later rows remain lazy",async()=>{
+ const storeId="ff465e64-1491-40ef-8840-c66281155a1d";
+ const items=Array.from({length:5},(_,index)=>({...product,id:`11111111-1111-4111-8111-11111111111${index}`}));
+ const featuredImages=Object.fromEntries(items.map(item=>[item.id,{publicUrl:`https://media.saas-staging.celebix.site/stores/${storeId}/products/${item.id}/22222222-2222-4222-8222-222222222222.webp`,altText:"Ürün fotoğrafı"}]));
+ const Component=productConsole(async()=>({items,featuredImages,catalogTotal:5}));
+ await withEditor(async({container,render})=>{
+  await render(React.createElement(Component,{storeId}));
+  const images=Array.from(container.querySelectorAll("tbody img"));
+  assert.equal(images.length,5);
+  images.forEach((image,index)=>{
+   assert.match(image.getAttribute("src")!,/^\/_next\/image\?/);
+   assert.equal(image.getAttribute("loading"),index<4?"eager":"lazy");
+   assert.equal(image.getAttribute("width"),"40");
+   assert.equal(image.getAttribute("height"),"40");
+  });
+ });
+});
 
 test("product refresh retains the same query rows and summary while a new cursor hides prior-page rows",async()=>{
  const refresh=deferred(),next=deferred();let calls=0;

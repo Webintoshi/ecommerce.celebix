@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 import { Window } from "happy-dom";
 import ts from "typescript";
+import * as productImages from "../../lib/panel-product-images.ts";
 import * as loyaltyContracts from '@celebix/saas-contracts';
 import * as loyaltyClient from '../../lib/in-store-sales-ui/pos-loyalty.ts';
 import * as loyaltyScanner from '../../lib/in-store-sales-ui/loyalty-scanner.ts';
@@ -41,6 +42,7 @@ async function mounted(verify:(container:HTMLElement,browser:Window)=>Promise<vo
   const thumbnail:{exports:Record<string,unknown>}={exports:{}};
   Function("require","module","exports",thumbnailOutput)((name:string)=>{
     if(name==="react")return React;if(name==="react/jsx-runtime")return jsxRuntime;
+    if(name==="@/lib/panel-product-images")return productImages;
     if(name==="lucide-react")return new Proxy({},{get:()=>()=>createElement("svg",{"aria-hidden":true})});
     if(name.endsWith(".module.css"))return {__esModule:true,default:new Proxy({},{get:(_target,key)=>String(key)})};
     throw new Error(`unexpected_import:${name}`);
@@ -115,6 +117,37 @@ test("a cart product whose photo fails keeps its thumbnail frame and shows the p
     const bootstrap=await api.bootstrap();
     api.bootstrap=async()=>({...bootstrap,activeDraft:{...bootstrap.activeDraft!,items:bootstrap.activeDraft!.items.map(item=>({...item,imageUrl:"https://media.example.test/product.webp"}))}});
   });
+});
+
+test("manual sale thumbnails optimize only the current store's public product photos",async()=>{
+  const storeId="ff465e64-1491-40ef-8840-c66281155a1d";
+  const source=`https://media.saas-staging.celebix.site/stores/${storeId}/products/92726f06-8871-48d6-ae09-d3f3d8aa03e6/11111111-1111-4111-8111-111111111111.webp`;
+  await mounted(async(container)=>{
+    const image=container.querySelector(".cartRow img")!;
+    assert.equal(image.getAttribute("src"),productImages.panelProductImageSources(source,storeId)!.src);
+    assert.equal(image.getAttribute("loading"),"eager");
+  },"draft",async(api)=>{
+    const initial=await api.bootstrap();
+    api.bootstrap=async()=>({...initial,activeDraft:{...initial.activeDraft!,items:initial.activeDraft!.items.map(item=>({...item,imageUrl:source}))}});
+  },{storeId});
+});
+
+test("manual sale search prioritizes its first visible results without changing product selection",async()=>{
+  const storeId="ff465e64-1491-40ef-8840-c66281155a1d";
+  const source=`https://media.saas-staging.celebix.site/stores/${storeId}/products/92726f06-8871-48d6-ae09-d3f3d8aa03e6/11111111-1111-4111-8111-111111111111.webp`;
+  await mounted(async(container)=>{
+    await fill(container,"Örnek");await act(async()=>{await new Promise(resolve=>setTimeout(resolve,230));});
+    const images=Array.from(container.querySelectorAll(".results img"));
+    assert.equal(images.length,5);
+    images.forEach((image,index)=>{
+      assert.equal(image.getAttribute("src"),productImages.panelProductImageSources(source,storeId)!.src);
+      assert.equal(image.getAttribute("loading"),index<4?"eager":"lazy");
+    });
+    assert.equal(container.querySelector(".quantity span")?.textContent,"1","reading results must not add a product");
+  },"draft",async(api)=>{
+    const line=(await api.getSale(ID)).items[0];
+    api.searchProducts=async()=>Array.from({length:5},(_,index)=>({...line,variantId:`9e000000-0000-4000-8000-00000000001${index}`,imageUrl:source,pricingUnavailable:false,stockTracking:true,availableQuantity:10}));
+  },{storeId});
 });
 
 test("completed receipt and checkout footer show the order code while preserving legacy and missing-order fallbacks",async()=>{
