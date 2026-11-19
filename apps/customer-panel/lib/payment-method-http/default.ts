@@ -30,3 +30,7 @@ export async function handlePaymentMethodState(request: Request, context: Method
 export async function handlePaymentMethodReorder(request: Request) {
   return handlers.reorder(request);
 }
+
+export async function handlePaytrProductInstallments(request: Request) {
+  return handlers.paytrProductInstallments(request);
+}

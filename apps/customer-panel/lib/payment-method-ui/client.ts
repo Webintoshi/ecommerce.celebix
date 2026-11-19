@@ -12,6 +12,10 @@ import {
   type PaymentProviderCatalogEntry,
 } from "@celebix/saas-contracts";
 
+import type { PaytrProductInstallmentSettings } from "@celebix/saas-data";
+
+export const PAYTR_PRODUCT_INSTALLMENTS_PATH = "/api/payment-methods/paytr-product-installments";
+
 const MAX_RESPONSE_BYTES = 524_288;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SAFE_CODES = Object.freeze([
@@ -19,7 +23,7 @@ const SAFE_CODES = Object.freeze([
   "feature_not_enabled", "profile_not_found", "profile_not_active",
   "provider_capability_mismatch", "record_not_found", "invalid_transition",
   "version_conflict", "provider_already_active", "method_already_exists", "operation_mismatch", "operation_not_found",
-  "durable_authority_invalid", "unavailable",
+  "durable_authority_invalid", "paytr_ineligible", "unavailable",
 ] as const);
 type PaymentMethodApiErrorCode = (typeof SAFE_CODES)[number];
 
@@ -40,6 +44,7 @@ const MESSAGES: Readonly<Record<PaymentMethodApiErrorCode, string>> = Object.fre
   operation_mismatch: "İşlem güvenle tekrar edilemedi.",
   operation_not_found: "İşlem kanıtı bulunamadı.",
   durable_authority_invalid: "Yetki yeniden doğrulanamadı.",
+  paytr_ineligible: "Ürün taksit tablosu için etkin bir canlı PayTR bağlantısı ve taksitli ödeme gerekir.",
   unavailable: "Ödeme ayarları şu anda kullanılamıyor.",
 });
 
@@ -63,6 +68,14 @@ export interface PaymentMethodOrderCommand {
   readonly id: string;
   readonly expectedVersion: number;
   readonly position: number;
+}
+
+export interface SavePaytrProductInstallmentsCommand {
+  readonly expectedVersion: number;
+  readonly enabled: boolean;
+  readonly token: string | null;
+  readonly profileId: string | null;
+  readonly credentialVersion: number | null;
 }
 
 export class PaymentMethodApiError extends Error {
@@ -186,6 +199,20 @@ function itemArray(value: unknown): readonly unknown[] {
   return items;
 }
 
+function paytrDisplay(value: unknown): PaytrProductInstallmentSettings {
+  const result = exactDataObject(value, ["enabled", "version", "eligible", "tokenConfigured", "profileId", "credentialVersion"]);
+  if (!result) throw unavailable();
+  const { enabled, version, eligible, tokenConfigured, profileId, credentialVersion } = result;
+  if (typeof enabled !== "boolean" || typeof version !== "number" || !Number.isSafeInteger(version) || version < 0
+    || typeof eligible !== "boolean" || typeof tokenConfigured !== "boolean"
+    || (profileId !== null && (typeof profileId !== "string" || !UUID.test(profileId)))
+    || (credentialVersion !== null && (typeof credentialVersion !== "number" || !Number.isSafeInteger(credentialVersion) || credentialVersion < 1))
+    || (profileId === null) !== (credentialVersion === null)
+    || (profileId === null && (enabled || eligible || tokenConfigured))
+    || (enabled && !tokenConfigured)) throw unavailable();
+  return { enabled, version, eligible, tokenConfigured, profileId, credentialVersion };
+}
+
 export function createPaymentMethodApi(
   fetcher: Fetcher = fetch,
   uuid: () => string = crypto.randomUUID.bind(crypto),
@@ -195,6 +222,8 @@ export function createPaymentMethodApi(
   save(input: SavePaymentMethodCommand): Promise<PaymentMethodMutationResult>;
   setState(methodId: string, input: SetPaymentMethodStateCommand): Promise<PaymentMethodMutationResult>;
   reorder(items: readonly PaymentMethodOrderCommand[]): Promise<PaymentMethodReorderResult>;
+  paytrProductInstallments(signal?: AbortSignal): Promise<PaytrProductInstallmentSettings>;
+  savePaytrProductInstallments(input: SavePaytrProductInstallmentsCommand, key: string): Promise<PaytrProductInstallmentSettings>;
 }> {
   async function request(path: string, init: RequestInit): Promise<unknown> {
     try {
@@ -216,8 +245,8 @@ export function createPaymentMethodApi(
     return request(path, { method: "GET" });
   }
 
-  function post(path: string, value: unknown): Promise<unknown> {
-    const key = operationId(uuid());
+  function post(path: string, value: unknown, id = uuid()): Promise<unknown> {
+    const key = operationId(id);
     let body: string;
     try { body = JSON.stringify(value); } catch { throw unavailable(); }
     return request(path, {
@@ -247,6 +276,15 @@ export function createPaymentMethodApi(
       const selected = methodId(id);
       const result = mutation(await post(`/api/payment-methods/${selected}/state`, input));
       if (result.id !== selected || result.state !== input.state) throw unavailable();
+      return result;
+    },
+    async paytrProductInstallments(signal) {
+      return paytrDisplay(await request(PAYTR_PRODUCT_INSTALLMENTS_PATH, { method: "GET", signal }));
+    },
+    async savePaytrProductInstallments(input, key) {
+      const result = paytrDisplay(await post(PAYTR_PRODUCT_INSTALLMENTS_PATH, input, key));
+      if (result.version !== input.expectedVersion + 1 || result.enabled !== input.enabled
+        || (input.enabled && (result.profileId !== input.profileId || result.credentialVersion !== input.credentialVersion))) throw unavailable();
       return result;
     },
     async reorder(items: readonly PaymentMethodOrderCommand[]): Promise<PaymentMethodReorderResult> {

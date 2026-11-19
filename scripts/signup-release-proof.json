@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "13afb23f8032c5dc34a4db6f9843f49311fc5329524fe4f55e57c32b968bc829",
+  "inputDigest": "7b153192d298f01ee8ae0f3bb6135f5c78fb0130e2c25f5c1a3c9e4795fa1716",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -2964,6 +2964,10 @@
       "sha256": "173b827c1b26648219da2d8955a8662b2a1771c8e7f203989b2cabc7397a389c"
     },
     {
+      "path": "apps/owner/scripts/sql/saas/202611190509_paytr_product_installments.up.sql",
+      "sha256": "56381608d5ea9b691882a3731efd5a36d43cb4d41bc4f8419c1102b5ff42250a"
+    },
+    {
       "path": "apps/owner/scripts/sql/saas/akbank-hosted-pos275-manifest.json",
       "sha256": "a502d3ff1ec154e445bfa2c045b422f33318be427791a95d44a40a12f1757daa"
     },
@@ -4905,7 +4909,7 @@
     },
     {
       "path": "packages/saas-data/src/index.ts",
-      "sha256": "07b372d215b18bd9f35e18d0e2f5ed07a9b59ff587e8d196ee875abcf58ab64c"
+      "sha256": "c972467b7ed002a20ac55ceafbf1a31a1941c100a282c32a1659b71241041197"
     },
     {
       "path": "packages/saas-data/src/inventory/canonical.ts",
@@ -5186,6 +5190,10 @@
     {
       "path": "packages/saas-data/src/payments/validation.ts",
       "sha256": "79af1cabf8dadfd723e22e3cc498fc9cd31ddbc5518562132aeb7fe943455d84"
+    },
+    {
+      "path": "packages/saas-data/src/paytr-product-installments/repository.ts",
+      "sha256": "897e0daf8333ffdb81766c33e09de2b4fbebc98c5880e2c3bfcc388d4a3a4987"
     },
     {
       "path": "packages/saas-data/src/platform-invitations/repository.ts",

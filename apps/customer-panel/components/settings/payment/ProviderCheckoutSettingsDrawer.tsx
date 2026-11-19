@@ -20,6 +20,7 @@ import {
   type ProviderCheckoutPreferenceSelection,
 } from "@/lib/payment-settings-ui/provider-preferences";
 
+import { PaytrProductInstallmentForm } from "./PaytrProductInstallmentForm";
 import { PaymentModal } from "./PaymentModal";
 import styles from "./payment-settings.module.css";
 
@@ -42,7 +43,9 @@ export function ProviderCheckoutSettingsDrawer(props: Readonly<{
   const [maxInstallment, setMaxInstallment] = useState<ProviderMaxInstallment>(
     view.installmentMode === "limited" ? view.maxInstallment : 6,
   );
-  const editingDisabled = props.busy || !props.canManage || !props.mutationAvailable;
+  const [displayBusy, setDisplayBusy] = useState(false);
+  const drawerBusy = props.busy || displayBusy;
+  const editingDisabled = drawerBusy || !props.canManage || !props.mutationAvailable;
 
   useEffect(() => {
     setLocale(view.locale);
@@ -52,7 +55,7 @@ export function ProviderCheckoutSettingsDrawer(props: Readonly<{
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (props.busy || !props.canManage || !props.mutationAvailable) return;
+    if (editingDisabled) return;
     void props.onSubmit(Object.freeze({
       locale,
       installmentMode,
@@ -66,7 +69,7 @@ export function ProviderCheckoutSettingsDrawer(props: Readonly<{
       describedBy="provider-checkout-settings-description"
       initialFocusRef={closeRef}
       openerRef={props.openerRef}
-      onDismiss={() => { if (!props.busy) props.onClose(); }}
+      onDismiss={() => { if (!drawerBusy) props.onClose(); }}
     >
       <header className={styles.dialogHeader}>
         <div className={styles.dialogTitleIcon}><CreditCard aria-hidden="true" /></div>
@@ -74,7 +77,7 @@ export function ProviderCheckoutSettingsDrawer(props: Readonly<{
           <h2 id="provider-checkout-settings-title">Checkout ayarları</h2>
           <p id="provider-checkout-settings-description">{view.providerLabel} ödeme ekranında uygulanacak güvenli tercihleri yönetin.</p>
         </div>
-        <button ref={closeRef} className={styles.iconButton} type="button" onClick={props.onClose} disabled={props.busy} aria-label="Checkout ayarlarını kapat"><X /></button>
+        <button ref={closeRef} className={styles.iconButton} type="button" onClick={props.onClose} disabled={drawerBusy} aria-label="Checkout ayarlarını kapat"><X /></button>
       </header>
 
       {!props.canManage ? <p className={styles.readOnlyNotice}>Salt okunur erişim: checkout tercihleri değiştirilemez.</p> : null}
@@ -122,9 +125,14 @@ export function ProviderCheckoutSettingsDrawer(props: Readonly<{
         </div>
 
         <footer className={styles.drawerActions}>
-          <button type="button" className={styles.secondaryButton} onClick={props.onClose} disabled={props.busy}>Vazgeç</button>
-          <button type="submit" className={styles.primaryButton} disabled={props.busy || !props.canManage || !props.mutationAvailable}>{props.busy ? "Kaydediliyor…" : "Checkout ayarlarını kaydet"}</button>
+          <button type="button" className={styles.secondaryButton} onClick={props.onClose} disabled={drawerBusy}>Vazgeç</button>
+          <button type="submit" className={styles.primaryButton} disabled={editingDisabled}>{props.busy ? "Kaydediliyor…" : "Checkout ayarlarını kaydet"}</button>
         </footer>
       </form>
+      {view.providerCode === "paytr_iframe" && view.environment === "live" && props.method.state === "active" ? <PaytrProductInstallmentForm
+        disabled={props.busy || !props.canManage || !props.mutationAvailable}
+        singlePayment={view.installmentMode === "single_payment"}
+        onBusyChange={setDisplayBusy}
+      /> : null}
   </PaymentModal>;
 }

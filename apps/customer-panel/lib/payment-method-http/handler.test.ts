@@ -4,6 +4,7 @@ import test from "node:test";
 import type { TenantContext } from "@celebix/saas-contracts";
 import {
   PaymentMethodRepositoryError,
+  PaytrProductInstallmentError,
   type PaymentMethodRepository,
 } from "@celebix/saas-data";
 
@@ -88,6 +89,7 @@ function fixture(options: Readonly<{
   runtimeNull?: boolean;
   catalog?: readonly (typeof PAYMENT_PROVIDER_CATALOG)[number][];
   providerExecution?: unknown;
+  paytrProductInstallments?: ServerPaymentMethodsRuntime["paytrProductInstallments"];
   method?: ReturnType<typeof paymentMethod> | Readonly<Record<string, unknown>>;
 }> = {}) {
   const calls: Array<{ kind: string; input: unknown }> = [];
@@ -117,6 +119,7 @@ function fixture(options: Readonly<{
     methods,
     catalog: options.catalog ?? PAYMENT_PROVIDER_CATALOG,
     providerExecution: options.providerExecution ?? null,
+    paytrProductInstallments: options.paytrProductInstallments,
   }) as unknown as ServerPaymentMethodsRuntime;
   const handlers = createPaymentMethodHttpHandlers({
     async resolveRuntime() { return options.runtimeNull ? null : runtime; },
@@ -562,4 +565,68 @@ test("method duplicate maps to the finite conflict response", async () => {
   }));
   assert.equal(response.status, 409);
   assert.deepEqual(await response.json(), { code: "method_already_exists" });
+});
+
+const PAYTR_DISPLAY = "/api/payment-methods/paytr-product-installments";
+const PAYTR_TOKEN = "Ab".repeat(32);
+const PAYTR_SETTINGS = {
+  enabled: false, version: 1, eligible: true, tokenConfigured: true, profileId: PROFILE, credentialVersion: 2,
+};
+const PAYTR_COMMAND = { expectedVersion: 1, enabled: true, token: null, profileId: PROFILE, credentialVersion: 2 };
+
+test("PayTR display has independent tenant-scoped reads and writes without disclosing the configured token", async () => {
+  const inputs: unknown[] = [];
+  const { handlers, calls } = fixture({
+    paytrProductInstallments: {
+      async settings(input) {
+        inputs.push(input);
+        return { ...PAYTR_SETTINGS, token: PAYTR_TOKEN };
+      },
+      async saveSettings(input) {
+        inputs.push(input);
+        return { ...PAYTR_SETTINGS, enabled: true, version: 2, token: PAYTR_TOKEN };
+      },
+    },
+  });
+  const read = await handlers.paytrProductInstallments(request("GET", PAYTR_DISPLAY));
+  assert.equal(read.status, 200);
+  assert.equal(read.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await read.json(), PAYTR_SETTINGS);
+
+  const save = await handlers.paytrProductInstallments(request("POST", PAYTR_DISPLAY, PAYTR_COMMAND));
+  assert.equal(save.status, 200);
+  assert.deepEqual(await save.json(), { ...PAYTR_SETTINGS, enabled: true, version: 2 });
+  assert.deepEqual(inputs, [
+    { tenantContext: tenant(), now: NOW },
+    { tenantContext: tenant(), now: NOW, operationId: OPERATION, ...PAYTR_COMMAND },
+  ]);
+  assert.deepEqual(calls, []);
+});
+
+test("PayTR display rejects unauthorized changes and treats the configured merchant as server authority", async () => {
+  let calls = 0;
+  const paytrProductInstallments = {
+    async settings() { calls += 1; return PAYTR_SETTINGS; },
+    async saveSettings() { calls += 1; throw new PaytrProductInstallmentError("paytr_ineligible"); },
+  };
+  const { handlers } = fixture({ paytrProductInstallments });
+  const denied = await handlers.paytrProductInstallments(request("POST", PAYTR_DISPLAY, PAYTR_COMMAND, { origin: OTHER_TENANT_ADMIN }));
+  assert.equal(denied.status, 403);
+  const noSession = await handlers.paytrProductInstallments(request("GET", PAYTR_DISPLAY, undefined, { cookie: "" }));
+  assert.equal(noSession.status, 401);
+  const editor = fixture({ role: "editor", paytrProductInstallments });
+  assert.equal((await editor.handlers.paytrProductInstallments(request("POST", PAYTR_DISPLAY, PAYTR_COMMAND))).status, 403);
+  for (const command of [
+    { ...PAYTR_COMMAND, merchantId: "1001" },
+    { ...PAYTR_COMMAND, token: "invalid-fixture" },
+    { ...PAYTR_COMMAND, token: PAYTR_TOKEN, enabled: false },
+    { ...PAYTR_COMMAND, credentialVersion: null },
+  ]) {
+    assert.equal((await handlers.paytrProductInstallments(request("POST", PAYTR_DISPLAY, command))).status, 400);
+  }
+  assert.equal(calls, 0);
+  const stale = await handlers.paytrProductInstallments(request("POST", PAYTR_DISPLAY, PAYTR_COMMAND));
+  assert.equal(stale.status, 409);
+  assert.equal(await code(stale), "paytr_ineligible");
+  assert.equal(calls, 1);
 });

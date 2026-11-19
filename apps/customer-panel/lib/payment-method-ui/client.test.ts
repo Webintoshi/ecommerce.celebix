@@ -202,3 +202,29 @@ test("payment method client validates generated idempotency keys before a mutati
   );
   assert.equal(calls, 0);
 });
+
+test("PayTR display reads metadata, preserves retry IDs and rejects a response that echoes the token", async () => {
+  const calls: Array<{ path: RequestInfo | URL; init?: RequestInit }> = [];
+  const settings = { enabled: false, version: 1, eligible: true, tokenConfigured: true, profileId: PROFILE_ID, credentialVersion: 3 };
+  const write = { expectedVersion: 1, enabled: true, profileId: PROFILE_ID, credentialVersion: 3, token: null };
+  const saved = { ...settings, enabled: true, version: 2 };
+  const api = createPaymentMethodApi(async (path, init) => {
+    calls.push({ path, init });
+    if (calls.length === 1) return Response.json(settings);
+    if (calls.length === 2) throw new TypeError("transport interrupted");
+    if (calls.length === 3) return Response.json(saved);
+    return Response.json({ ...saved, token: "Ab".repeat(32) });
+  }, () => { throw new Error("retry key must come from the caller"); });
+
+  assert.deepEqual(await api.paytrProductInstallments(), settings);
+  await assert.rejects(api.savePaytrProductInstallments(write, OPERATION_IDS[0]), { code: "unavailable" });
+  assert.deepEqual(await api.savePaytrProductInstallments(write, OPERATION_IDS[0]), saved);
+  await assert.rejects(api.savePaytrProductInstallments(write, OPERATION_IDS[0]), { code: "unavailable" });
+  assert.ok(calls.every(({ path, init }) =>
+    path === "/api/payment-methods/paytr-product-installments" && init?.credentials === "same-origin" && init.cache === "no-store"));
+  assert.equal(calls[0]?.init?.method, "GET");
+  for (const { init } of calls.slice(1)) {
+    assert.equal(new Headers(init?.headers).get("idempotency-key"), OPERATION_IDS[0]);
+    assert.equal(init?.body, JSON.stringify(write));
+  }
+});

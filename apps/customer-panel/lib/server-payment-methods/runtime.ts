@@ -1,5 +1,5 @@
 import type { PaymentProviderCatalogEntry } from "@celebix/saas-contracts";
-import type { PaymentMethodRepository } from "@celebix/saas-data";
+import type { PaymentMethodRepository, PaytrProductInstallmentAdminRepository } from "@celebix/saas-data";
 
 import { PAYMENT_PROVIDER_CATALOG } from "../payment-providers/catalog.ts";
 import type { ServerPanelAccessRuntime } from "../server-panel-access/runtime.ts";
@@ -16,6 +16,7 @@ type ApprovedAccess = ServerPanelAccessRuntime & Readonly<{
 export interface ServerPaymentMethodsRuntime {
   readonly access: ApprovedAccess;
   readonly methods: PaymentMethodRepository;
+  readonly paytrProductInstallments?: PaytrProductInstallmentAdminRepository;
   readonly catalog: readonly PaymentProviderCatalogEntry[];
   readonly providerExecution: Readonly<{
     registry: MerchantProviderRegistry;
@@ -24,6 +25,7 @@ export interface ServerPaymentMethodsRuntime {
 }
 
 const repositories = new WeakMap<ServerPanelAccessRuntime, PaymentMethodRepository>();
+const paytrInstallmentRepositories = new WeakMap<ServerPanelAccessRuntime, PaytrProductInstallmentAdminRepository>();
 const METHODS = Object.freeze(["list", "save", "setState", "reorder", "recoverOperation"] as const);
 
 function invalid(): never {
@@ -52,6 +54,17 @@ export function registerServerPaymentMethodRepository(
   } catch { invalid(); }
 }
 
+export function registerServerPaytrProductInstallmentRepository(
+  access: ServerPanelAccessRuntime,
+  repository: PaytrProductInstallmentAdminRepository,
+): void {
+  if (!repositories.has(access) || paytrInstallmentRepositories.has(access)) invalid();
+  paytrInstallmentRepositories.set(access, Object.freeze({
+    settings: repository.settings.bind(repository),
+    saveSettings: repository.saveSettings.bind(repository),
+  }));
+}
+
 export function resolveServerPaymentMethodsRuntime(
   access: ServerPanelAccessRuntime,
 ): ServerPaymentMethodsRuntime | null {
@@ -63,6 +76,7 @@ export function resolveServerPaymentMethodsRuntime(
       : Object.freeze({
         access: access as ApprovedAccess,
         methods,
+        paytrProductInstallments: paytrInstallmentRepositories.get(access),
         catalog: PAYMENT_PROVIDER_CATALOG,
         providerExecution: (() => {
           const providerRuntime = resolveServerProviderExecutionRuntime(access);

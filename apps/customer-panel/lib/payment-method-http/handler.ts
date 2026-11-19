@@ -18,6 +18,8 @@ import {
 import {
   PAYMENT_METHOD_ERROR_CODES,
   PaymentMethodRepositoryError,
+  PaytrProductInstallmentError,
+  type PaytrProductInstallmentSettings,
   type PaymentMethodErrorCode,
 } from "@celebix/saas-data";
 
@@ -29,6 +31,7 @@ import type { ServerPaymentMethodsRuntime } from "../server-payment-methods/runt
 const CATALOG_PATH = "/api/payment-providers/catalog";
 const METHODS_PATH = "/api/payment-methods";
 const REORDER_PATH = "/api/payment-methods/reorder";
+const PAYTR_DISPLAY_PATH = "/api/payment-methods/paytr-product-installments";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const PROVIDER_CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -155,14 +158,14 @@ function operationId(request: Request): string | null {
   return selected !== null && UUID.test(selected) && !selected.includes(",") ? selected : null;
 }
 
-async function body(request: Request): Promise<unknown | null> {
+async function body(request: Request, maxBytes = 32_768): Promise<unknown | null> {
   if (
     request.headers.get("content-type") !== "application/json"
     || request.headers.get("transfer-encoding") !== null
     || request.body === null
   ) return null;
   const length = request.headers.get("content-length");
-  if (length !== null && (!/^(?:0|[1-9]\d*)$/.test(length) || Number(length) > 32_768)) return null;
+  if (length !== null && (!/^(?:0|[1-9]\d*)$/.test(length) || Number(length) > maxBytes)) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -172,7 +175,7 @@ async function body(request: Request): Promise<unknown | null> {
       const next = await reader.read();
       if (next.done) break;
       total += next.value.byteLength;
-      if (total > 32_768) {
+      if (total > maxBytes) {
         await reader.cancel().catch(() => undefined);
         return null;
       }
@@ -399,6 +402,43 @@ function reorderInput(value: unknown) {
   return Object.freeze([...selected].sort((left, right) => left.position - right.position || left.id.localeCompare(right.id)));
 }
 
+function paytrDisplayInput(value: unknown) {
+  const selected = exact(value, ["expectedVersion", "enabled", "token", "profileId", "credentialVersion"]);
+  if (selected === null || typeof selected.enabled !== "boolean") return null;
+  const expectedVersion = version(selected.expectedVersion, 0);
+  const profileId = uuid(selected.profileId);
+  const credentialVersion = version(selected.credentialVersion, 1);
+  const token = selected.token;
+  if (expectedVersion === null
+    || (selected.profileId !== null && profileId === null)
+    || (selected.credentialVersion !== null && credentialVersion === null)
+    || (profileId === null) !== (credentialVersion === null)
+    || (selected.enabled && profileId === null)
+    || (!selected.enabled && token !== null)
+    || (token !== null && (typeof token !== "string" || token.length !== 64 || !/^[a-f0-9]{64}$/iu.test(token)))) return null;
+  return { expectedVersion, enabled: selected.enabled, token, profileId, credentialVersion };
+}
+
+function paytrDisplayResponse(settings: PaytrProductInstallmentSettings): Response {
+  return json({
+    enabled: settings.enabled,
+    version: settings.version,
+    eligible: settings.eligible,
+    tokenConfigured: settings.tokenConfigured,
+    profileId: settings.profileId,
+    credentialVersion: settings.credentialVersion,
+  });
+}
+
+function paytrDisplayFailure(error: unknown): Response {
+  if (!(error instanceof PaytrProductInstallmentError)) return failure("unavailable", 503);
+  if (error.code === "paytr_ineligible") return failure(error.code, 409);
+  if (error.code === "permission_denied") return failure("membership_denied", 403);
+  return Object.hasOwn(STATUS, error.code)
+    ? failure(error.code, STATUS[error.code as PaymentMethodErrorCode])
+    : failure("unavailable", 503);
+}
+
 export function createPaymentMethodHttpHandlers(deps: Deps) {
   if (!deps || typeof deps.resolveRuntime !== "function" || typeof deps.now !== "function" || typeof deps.requestId !== "function") {
     throw new Error("payment_method_http_handler_invalid");
@@ -445,6 +485,29 @@ export function createPaymentMethodHttpHandlers(deps: Deps) {
         if (result.id !== selected.methodId) throw new TypeError();
         return result;
       });
+    },
+
+    async paytrProductInstallments(request: Request): Promise<Response> {
+      const method = request.method === "GET" ? "GET" : "POST";
+      const authorized = await authorize(deps, request, method, PAYTR_DISPLAY_PATH);
+      if (isResponse(authorized)) return authorized;
+      const { runtime, tenantContext, now } = authorized;
+      const repository = runtime.paytrProductInstallments;
+      if (!repository) return failure("unavailable", 503);
+      try {
+        if (method === "GET") return paytrDisplayResponse(await repository.settings({ tenantContext, now }));
+        if (!isMerchantActionAllowed(tenantContext.membership.role, "integrations.manage")) {
+          return failure("membership_denied", 403);
+        }
+        const operation = operationId(request);
+        const selected = paytrDisplayInput(await body(request, 2048));
+        if (operation === null || selected === null) return failure("invalid_input", 400);
+        return paytrDisplayResponse(await repository.saveSettings({
+          tenantContext, now, operationId: operation, ...selected,
+        }));
+      } catch (error) {
+        return paytrDisplayFailure(error);
+      }
     },
 
     async state(request: Request, rawMethodId: unknown): Promise<Response> {

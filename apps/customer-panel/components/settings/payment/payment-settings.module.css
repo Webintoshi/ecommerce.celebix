@@ -205,6 +205,13 @@
 .paytrPanelLink { display: inline-flex; width: fit-content; min-height: 44px; align-items: center; gap: 8px; color: var(--pay-text); font-size: 13px; text-decoration: none; }
 .paytrPanelLink:hover { text-decoration: none; }
 .paytrPanelLink svg { width: 16px; height: 16px; }
+.productInstallmentForm { gap: 16px; border-top: 1px solid var(--pay-border); }
+.productInstallmentForm .paytrModeControl { min-height: 44px; cursor: pointer; }
+.productInstallmentForm input:focus-visible { outline: 2px solid var(--pay-text); outline-offset: 2px; }
+.productInstallmentForm p { margin: 0; }
+.productInstallmentForm .formSectionHeading p { margin-top: 4px; }
+.productInstallmentHint { color: var(--pay-muted); font-size: 12px; font-weight: var(--cp-font-weight-helper); line-height: 1.6; }
+.productInstallmentActions { display: flex; justify-content: flex-end; }
 .preferenceGroup { display: grid; min-width: 0; gap: 16px; margin: 0; border: 0; border-bottom: 1px solid var(--pay-border); padding: 0 0 24px; }
 .preferenceGroup legend { margin-bottom: 12px; padding: 0; font-size: 14px; font-weight: var(--cp-font-weight-control); }
 .readOnlyPreference { display: flex; align-items: flex-start; gap: 12px; }

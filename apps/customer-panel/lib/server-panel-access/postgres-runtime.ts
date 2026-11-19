@@ -38,6 +38,7 @@ import {
   PostgresStorePolicyAdminRepository,
   PostgresMerchantProviderProfileRepository,
   PostgresPaymentMethodRepository,
+  PostgresPaytrProductInstallmentRepository,
   PostgresAnalyticsRepository,
   PostgresCustomerRepository,
   PostgresInventoryRepository,
@@ -100,7 +101,7 @@ import {registerServerTrendyolRuntime} from '../server-trendyol/runtime.ts';
 import {createPostgresTrendyolRepository,createPostgresTrendyolWorkflowRepository,TrendyolProvider} from '@celebix/saas-data';
 import { merchantContentReady } from "../server-merchant-content/readiness.ts";
 import { registerServerStorePolicyRepository } from "../server-store-policy/runtime.ts";
-import { registerServerPaymentMethodRepository } from "../server-payment-methods/runtime.ts";
+import { registerServerPaymentMethodRepository, registerServerPaytrProductInstallmentRepository } from "../server-payment-methods/runtime.ts";
 import { registerServerAnalyticsRepository } from "../server-analytics/runtime.ts";
 import { registerServerAbandonedCartRepository } from "../server-abandoned-carts/runtime.ts";
 import { registerServerOrderRepository } from "../server-orders/runtime.ts";
@@ -1186,6 +1187,10 @@ export async function initializeApprovedStagingServerPanelAccessRuntime(
     }
     registerServerStorePolicyRepository(access, storePolicyRepository);
     registerServerPaymentMethodRepository(access, paymentMethodRepository);
+    registerServerPaytrProductInstallmentRepository(
+      access,
+      new PostgresPaytrProductInstallmentRepository({ pool, role: "celebix_saas_app", timeouts: TIMEOUTS }),
+    );
     registerServerProviderExecutionRuntime(
       access,
       providerProfileRepository,
