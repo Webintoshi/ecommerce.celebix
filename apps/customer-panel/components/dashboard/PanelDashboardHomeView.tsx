@@ -278,6 +278,8 @@ interface DashboardPresentationProps {
   readonly onRefreshRecentOrders?: () => void;
   readonly period?: AnalyticsPeriod;
   readonly onPeriodChange?: (period: AnalyticsPeriod) => void;
+  readonly storeId?: string;
+  readonly onShowInsights?: () => void;
   readonly recentOrders?: readonly OrderListItem[];
   readonly recentOrdersState?: LoadState;
   readonly recentOrdersResolved?: boolean;
@@ -506,7 +508,7 @@ function RecentOrdersCard({ orders, state, resolved = false, onRetry }: Readonly
   );
 }
 
-function TopProductsCard({ analytics, state }: Readonly<{ analytics?: AnalyticsView; state: OptionalLoadState }>) {
+function TopProductsCard({ analytics, state, storeId }: Readonly<{ analytics?: AnalyticsView; state: OptionalLoadState; storeId?: string }>) {
   return (
     <section className={`${styles.panelCard} ${styles.topProducts}`} aria-labelledby="best-sellers-title" aria-busy={state === "loading"}>
       <header className={styles.cardHeader}><div><h2 id="best-sellers-title">En çok satanlar</h2><p>Seçili dönem · ilk 5 ürün</p></div><Link className={styles.textAction} href="/products">Tümünü gör<ArrowRight aria-hidden="true" /></Link></header>
@@ -514,7 +516,7 @@ function TopProductsCard({ analytics, state }: Readonly<{ analytics?: AnalyticsV
       {state === "loading" && !analytics ? <p className={styles.inlineState} role="status">Ürünler yükleniyor…</p> : null}
       {state === "error" || state === "unsupported" ? <p className={styles.inlineState}>En çok satan ürünler şu anda kullanılamıyor.</p> : null}
       {(state === "loaded" || state === "loading") && analytics ? (
-        analytics.topProducts.length > 0 ? <ol className={styles.productList}>{analytics.topProducts.slice(0, 5).map((product, index) => <li key={product.productId}><span className={styles.productRank}>{index + 1}</span><ProductThumbnail imageUrl={product.imageUrl} className={styles.productThumb} /><div><strong>{product.title}</strong><small>{product.quantity.toLocaleString("tr-TR")} adet</small></div><span>{formatMoney(product.revenueCents, analytics.currency)}</span></li>)}</ol>
+        analytics.topProducts.length > 0 ? <ol className={styles.productList}>{analytics.topProducts.slice(0, 5).map((product, index) => <li key={product.productId}><span className={styles.productRank}>{index + 1}</span><ProductThumbnail imageUrl={product.imageUrl} className={styles.productThumb} storeId={storeId} /><div><strong>{product.title}</strong><small>{product.quantity.toLocaleString("tr-TR")} adet</small></div><span>{formatMoney(product.revenueCents, analytics.currency)}</span></li>)}</ol>
           : <div className={styles.emptyState}><ProductsEmptyArtwork /><strong>Bu dönemde satış yok.</strong><span>Ürün satışı oluştuğunda liste burada görünür.</span></div>
       ) : null}
       </div>
@@ -594,8 +596,8 @@ export function PanelDashboardPresentation(props: DashboardPresentationProps) {
           <div className={styles.dashboardTopbarActions}><PanelActionButton primary href={props.manualSalesAvailable === false ? "/upgrade?feature=manual_orders" : "/orders/quick-links"}>{props.manualSalesAvailable === false ? <LockKeyhole aria-hidden="true"/> : <Store aria-hidden="true" />}Manuel satış{props.manualSalesAvailable === false ? <span className="sr-only">İndirimli paketi incele</span> : null}</PanelActionButton></div>
         </div>
         <div className={styles.primaryGrid}><SalesChartCard analytics={analytics} state={analyticsState} period={period} onRetry={props.onRefreshAnalytics ?? props.onRefresh} metrics={metrics} /><div className={styles.priorityColumn}>{storefront?.status !== "Doğrulandı" && !cashierMode ? <FocusBanner task={focusTask} taskState={taskState} hasStorefront={false} /> : null}<ActionItemsCard tasks={tasks} state={taskState} busy={operationStates.includes("loading")} analyticsState={analyticsState} onRetry={props.onRefreshOperations ?? props.onRefresh} /></div></div>
-        <div className={`${styles.operationsGrid} ${!ordersAvailable ? styles.singleColumn : ""}`}>{ordersAvailable ? <RecentOrdersCard orders={props.recentOrders ?? Object.freeze([])} state={props.recentOrdersState ?? "loading"} resolved={props.recentOrdersResolved} onRetry={props.onRefreshRecentOrders ?? props.onRefresh} /> : null}<TopProductsCard analytics={analytics} state={analyticsState} /></div>
-        <details className={styles.secondaryDetails}>
+        <div className={`${styles.operationsGrid} ${!ordersAvailable ? styles.singleColumn : ""}`}>{ordersAvailable ? <RecentOrdersCard orders={props.recentOrders ?? Object.freeze([])} state={props.recentOrdersState ?? "loading"} resolved={props.recentOrdersResolved} onRetry={props.onRefreshRecentOrders ?? props.onRefresh} /> : null}<TopProductsCard analytics={analytics} state={analyticsState} storeId={props.storeId} /></div>
+        <details className={styles.secondaryDetails} onToggle={event => { if (event.currentTarget.open) props.onShowInsights?.(); }}>
           <summary>Diğer göstergeler<ChevronDown aria-hidden="true" /></summary>
           <div className={styles.secondaryContent}>
         <div className={`${styles.detailGrid} ${!ordersAvailable ? styles.singleColumn : ""}`}>{ordersAvailable ? <OrderStatusCard dashboard={props.dashboard} state={props.ordersState ?? (orders ? "loaded" : "unsupported")} /> : null}<StoreStatusBar dashboard={props.dashboard} analytics={analytics} analyticsState={analyticsState} cashierMode={cashierMode} analyticsLinkAvailable={props.analyticsLinkAvailable} /></div>
@@ -628,10 +630,16 @@ export function PanelDashboardHomeView() {
   const [analyticsState, setAnalyticsState] = useState<LoadState>("loading");
   const [period, setPeriod] = useState<AnalyticsPeriod>("month");
   const analyticsPeriod = useRef<AnalyticsPeriod>("month");
+  const insightsRequested = useRef(false);
   const loader = useRef<ReturnType<typeof createMerchantDashboardSliceLoader> | null>(null);
   const recentOrdersReload = useRef<(() => void) | null>(null);
   const reload = useCallback((slice: MerchantDashboardSlice) => loader.current?.reload(slice), []);
   const reloadAll = useCallback(() => loader.current?.reloadAll(), []);
+  const showInsights = useCallback(() => {
+    if (insightsRequested.current) return;
+    insightsRequested.current = true;
+    loader.current?.reload("customers");
+  }, []);
 
   useEffect(() => {
     const next = createMerchantDashboardSliceLoader(
@@ -671,7 +679,11 @@ export function PanelDashboardHomeView() {
       },
     );
     const slices:readonly MerchantDashboardSlice[]=cashierMode ? ["catalog","analytics",...(ordersAvailable ? ["orders" as const] : [])] : ["catalog","orders","carts","customers","analytics"];
-    const permitted={...next,reload(slice:MerchantDashboardSlice){if(slices.includes(slice))next.reload(slice);},reloadAll(){slices.forEach(next.reload);}};
+    const permitted = {
+      ...next,
+      reload(slice: MerchantDashboardSlice) { if (slices.includes(slice)) next.reload(slice); },
+      reloadAll() { slices.filter(slice => slice !== "customers" || insightsRequested.current).forEach(next.reload); },
+    };
     loader.current = permitted;
     permitted.reloadAll();
     return () => { next.dispose(); if (loader.current === permitted) loader.current = null; };
@@ -702,5 +714,14 @@ export function PanelDashboardHomeView() {
   }, []);
 
   const dashboard = createMerchantDashboardViewModel(chrome, catalog, orders, carts, customers, analytics);
-  return <PanelInitialDataGate pending={state === "loading" || analyticsState === "loading" || (ordersAvailable && (ordersState === "loading" || recentOrdersState === "loading")) || (!cashierMode && (cartsState === "loading" || customersState === "loading"))}>{<PanelDashboardPresentation dashboard={dashboard} onRefresh={reloadAll} onRefreshAnalytics={() => reload("analytics")} onRefreshOperations={reloadAll} onRefreshRecentOrders={() => recentOrdersReload.current?.()} onPeriodChange={changePeriod} period={period} recentOrders={recentOrders} recentOrdersState={recentOrdersState} recentOrdersResolved={recentOrdersResolved} state={state} ordersState={ordersState} cartsState={cartsState} customersState={customersState} analyticsState={analyticsState} activeVisitorsEnabled={chrome.analyticsAvailable} manualSalesAvailable={!chrome.lockedNavigationHrefs?.includes("/orders/quick-links")} cashierMode={cashierMode} ordersAvailable={ordersAvailable} analyticsLinkAvailable={!cashierMode||chrome.analyticsAvailable} />}</PanelInitialDataGate>;
+  const primaryPending = analyticsState === "loading" || (ordersAvailable && recentOrdersState === "loading");
+  return <PanelInitialDataGate pending={primaryPending}>
+    <PanelDashboardPresentation dashboard={dashboard} storeId={chrome.activeStoreSelectionKey} onRefresh={reloadAll} onRefreshAnalytics={() => reload("analytics")}
+      onRefreshOperations={reloadAll} onRefreshRecentOrders={() => recentOrdersReload.current?.()} onPeriodChange={changePeriod}
+      onShowInsights={showInsights} period={period} recentOrders={recentOrders} recentOrdersState={recentOrdersState}
+      recentOrdersResolved={recentOrdersResolved} state={state} ordersState={ordersState} cartsState={cartsState}
+      customersState={customersState} analyticsState={analyticsState} activeVisitorsEnabled={chrome.analyticsAvailable}
+      manualSalesAvailable={!chrome.lockedNavigationHrefs?.includes("/orders/quick-links")} cashierMode={cashierMode}
+      ordersAvailable={ordersAvailable} analyticsLinkAvailable={!cashierMode || chrome.analyticsAvailable} />
+  </PanelInitialDataGate>;
 }

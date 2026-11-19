@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {act,createElement} from 'react';
-import {compile,mounted,input,click} from '../../lib/mira-final-test-support.ts';
+import {compile,resolveDynamicTestComponent,mounted,input,click} from '../../lib/mira-final-test-support.ts';
 import {createEmptyProductDraftSession,updateProductDraft} from '../../lib/catalog-ui/product-draft-session.ts';
 const category='11111111-1111-4111-8111-111111111111';
 const options={categories:[{id:category,name:'Kategori',slug:'kategori',position:0}],resources:[],locations:[],channels:[]};
@@ -47,7 +47,8 @@ async function existing(verify:(host:any,window:any,calls:any[],releaseTax:()=>v
  const Component=compile('components/catalog/ProductDetailConsole.tsx',{
   '@/lib/catalog-ui/client':{catalogApi:api,CatalogApiError:Error},'@/lib/catalog-onboarding-ui/client':{CatalogOnboardingApiError:Error,catalogOnboardingClient:{getOptions:async()=>options,getProductEditor:async()=>({product,variants:[],profile:{version:1,productType:'physical',minimumPurchaseQuantity:1},categoryIds:[category],channelIds:[],resourceIds:{collections:[],tags:[],attributes:[],extras:[],definitions:[]}})}},
   '@/components/catalog-onboarding/ProductAdvancedEditor':{ProductAdvancedEditor:()=>null},'@/components/panel/PanelTopbarChrome':{usePanelTopbarChrome(){}},
-  './ProductDescriptionField':{ProductDescriptionField:()=>createElement('textarea',{name:'description'}),ProductDescriptionPreview:()=>null},'./ProductMediaManager':{ProductMediaManager:()=>null},'./ProductVariantGalleryEditor':{ProductVariantGalleryEditor:({children}:any)=>children({thumbnail:()=>null})},
+  'next/dynamic':resolveDynamicTestComponent,'./ProductDescriptionPreview':{ProductDescriptionPreview:()=>null},
+  './ProductDescriptionField':{ProductDescriptionField:()=>createElement('textarea',{name:'description'})},'./ProductMediaManager':{ProductMediaManager:()=>null},'./ProductVariantGalleryEditor':{ProductVariantGalleryEditor:({children}:any)=>children({thumbnail:()=>null})},
   '@/components/catalog/SkuInput':{SkuInput:({value,name}:any)=>createElement('input',{name,defaultValue:value})},'@/components/catalog/BarcodeInput':{BarcodeInput:({name,defaultValue}:any)=>createElement('input',{name,defaultValue})},'./ProductMeasurementFields':{ProductMeasurementFields:()=>null},
  }).ProductDetailConsole;
  await mounted(Component,{productId,canManage:true},async(host,window)=>verify(host,window,calls,releaseTax));

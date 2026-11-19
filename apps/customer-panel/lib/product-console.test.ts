@@ -37,6 +37,7 @@ async function productionProductListModule() {
     if (specifier === "@/lib/catalog-ui/stock-presentation") return { productStockPresentation };
     if (specifier === "react") return fakeReact;
     if (specifier === "next/link") return () => null;
+    if (specifier === "next/dynamic") return { default: () => () => null };
     if (specifier === "lucide-react") return new Proxy({}, { get: () => () => null });
     if (specifier === "@/components/panel/PanelTopbarChrome") return { PanelTopbarBridge: () => null };
     if (specifier === "@/components/catalog-onboarding/ProductQuickCreateDialog") return { ProductQuickCreateDialog: () => null };
@@ -213,6 +214,7 @@ async function createMountedProductConsole(
     if (specifier === "react/jsx-runtime") return jsxRuntime;
     if (specifier === "react") return hooks.runtime;
     if (specifier === "next/link") return Link;
+    if (specifier === "next/dynamic") return () => () => null;
     if (specifier === "lucide-react") return new Proxy({}, { get: () => Icon });
     if (specifier === "@celebix/saas-contracts") return { catalogProductListQueryDigest: (value: unknown) => JSON.stringify(value) };
     if (specifier === "@/components/shared/PermanentDeleteDialog") return { PermanentDeleteDialog: () => null };
@@ -348,7 +350,7 @@ test("product lifecycle UI exposes archived filter, exact warning, restore, and 
   assert.match(detail, /Ürün arşivlenmiş/);
   assert.match(detail, /catalogApi[.]restoreProduct/);
   assert.match(detail, /product[.]status === "archived"/);
-  assert.match(detail, /ProductMediaManager productId={productId} canManage=/);
+  assert.match(detail, /ProductMediaManager productId={productId}[^>]* canManage=/);
 });
 
 test("mounted lifecycle UI hides mutations by capability and restores an archived row", async () => {
@@ -1196,7 +1198,7 @@ test("a failed new global query never exposes old rows as interactive results fo
   assert.equal(mountedNodes(tree).some((node) => String(node.props["aria-label"]).includes("Eski Sorgu Satırı")), false);
 });
 
-test("product list opens the shared create page without poisoning ready filter options", async () => {
+test("product list opens the shared create page and waits to load options until the filter opens", async () => {
   const product = productFixture("11111111-1111-4111-8111-111111111111", "active", 1);
   const options = deferred<{ categories: readonly unknown[]; resources: readonly unknown[]; locations: readonly unknown[]; channels: readonly unknown[] }>();
   let optionCalls = 0;
@@ -1210,13 +1212,15 @@ test("product list opens the shared create page without poisoning ready filter o
   const add = mountedNodes(tree).find((node) => mountedText(node) === "Ürün Ekle" && node.props.href === "/products/new")!;
   assert.equal(add.type, "a");
   await mounted.render();
-  assert.equal(optionCalls, 1);
+  assert.equal(optionCalls, 0);
 
-  options.resolve({ categories: [], resources: [], locations: [], channels: [] });
-  tree = await mounted.render();
   const filter = mountedNodes(tree).find((node) => node.type === "button" && mountedText(node) === "Filtre")!;
   (filter.props.onClick as () => void)();
+  await mounted.render();
+  assert.equal(optionCalls, 1);
+  options.resolve({ categories: [], resources: [], locations: [], channels: [] });
   tree = await mounted.render();
+  assert.equal(optionCalls, 1);
   const category = mountedNodes(tree).find((node) => node.type === "select" && node.props["aria-label"] === "Kategori filtresi")!;
   assert.equal(category.props.disabled, false);
   assert.doesNotMatch(tree.map(mountedText).join(" "), /Seçenekler yüklenemedi/);

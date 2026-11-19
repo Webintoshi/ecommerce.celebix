@@ -1,5 +1,5 @@
 import * as ReactDom from "react-dom";
-import {compile as compileCatalogSort} from "../../lib/mira-final-test-support.ts";
+import {compile as compileCatalogSort, resolveDynamicTestComponent} from "../../lib/mira-final-test-support.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -25,7 +25,7 @@ const priorOrigin = {generationId:"60000000-0000-4000-8000-000000000001",draftId
 const generatedOrigin = {generationId:"40000000-0000-4000-8000-000000000001",draftId:"40000000-0000-4000-8000-000000000002"};
 class ApiError extends Error { constructor(public code:string) {super(code);} }
 
-async function withDetail(verify:(h:{container:HTMLElement;browser:Window;requests:any[];variantRequests:any[];generationRequests:any[];authoring():any;seoDraft():any;resolveGeneration():void;fail(code:string|null):void;failReload(code:string|null):void;click(text:string):Promise<void>;save():Promise<void>})=>Promise<void>, variants:any[]=[],canArchive=false) {
+async function withDetail(verify:(h:{container:HTMLElement;browser:Window;requests:any[];variantRequests:any[];generationRequests:any[];authoring():any;seoDraft():any;resolveGeneration():void;fail(code:string|null):void;failReload(code:string|null):void;click(text:string):Promise<void>;save():Promise<void>})=>Promise<void>, variants:any[]=[],canArchive=false,descriptionReady?:Promise<void>) {
  const browser=new Window({url:"https://panel.example.test/products/"+product.id}); Reflect.set(browser,"confirm",()=>true);
  const globals=new Map<string,PropertyDescriptor|undefined>();
  for(const [key,value] of Object.entries({window:browser,document:browser.document,navigator:browser.navigator,HTMLElement:browser.HTMLElement,HTMLInputElement:browser.HTMLInputElement,HTMLButtonElement:browser.HTMLButtonElement,Event:browser.Event,FormData:browser.FormData,IS_REACT_ACT_ENVIRONMENT:true})) {globals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});}
@@ -62,11 +62,13 @@ async function withDetail(verify:(h:{container:HTMLElement;browser:Window;reques
   "./ProductMeasurementFields":measurementFields,
   "@/components/catalog/SkuInput":{SkuInput:(props:any)=>createElement("input",{name:props.name,defaultValue:props.value})},
   "@/components/catalog/BarcodeInput":{BarcodeInput:(props:any)=>createElement("input",{name:props.name,defaultValue:props.defaultValue})},
+  "next/dynamic":resolveDynamicTestComponent,
   "next/link":({children,...props}:any)=>createElement("a",props,children),
   "@/lib/catalog-ui/client":{CatalogApiError:ApiError,catalogApi:api},
   "@/lib/catalog-ui/forms":forms,"@/lib/catalog-ui/money":money,"@/lib/catalog-ui/dirty-navigation":dirty,"@/lib/catalog-ui/product-measurements":measurements,
   "@/lib/catalog-onboarding-ui/client":{CatalogOnboardingApiError:ApiError,catalogOnboardingClient:{getOptions:async()=>({categories:[],resources:[],channels:[]}),getProductEditor:async()=>({product,variants:[],profile:{version:9,productType:"physical",minimumPurchaseQuantity:1},categoryIds:[],channelIds:[],resourceIds:{collections:[],tags:[],attributes:["30000000-0000-4000-8000-000000000001"]},contentOrigins:{description:priorOrigin}})}},
-  "./ProductDescriptionField":{ProductDescriptionField:Description,ProductDescriptionPreview:()=>null},
+  "./ProductDescriptionField":{ProductDescriptionField:descriptionReady ? descriptionReady.then(() => Description) : Description},
+  "./ProductDescriptionPreview":{ProductDescriptionPreview:()=>null},
   "./ProductVariantGalleryEditor": {ProductVariantGalleryEditor:({children}:any)=>children({thumbnail:()=>null})},
   "./ProductMediaManager":{ProductMediaManager:()=>null,restoreArchiveFocus(){}},
   "@/components/catalog-onboarding/ProductAdvancedEditor":{ProductAdvancedEditor:Sales},
@@ -82,6 +84,27 @@ async function withDetail(verify:(h:{container:HTMLElement;browser:Window;reques
  await verify({container,browser,requests,variantRequests,generationRequests,authoring:()=>descriptionAuthoring,seoDraft:()=>productCapture(),resolveGeneration:()=>{const request=generationRequests.at(-1);resolveGeneration({id:generatedOrigin.generationId,draftId:request.draftId,productId:product.id,status:"completed",draft:{description:[{type:"paragraph",children:[{type:"text",text:"Generated description"}]}],suggestions:[],claims:[],sourceFingerprint:"a".repeat(64)},sourceFingerprint:"a".repeat(64)});},fail:(code)=>{failure=code;},failReload:(code)=>{reloadFailure=code;},click:async(text)=>{await act(async()=>button(text).click());},save:async()=>{await act(async()=>button("Bilgileri kaydet").closest("form")!.dispatchEvent(new browser.SubmitEvent("submit",{bubbles:true,cancelable:true}) as unknown as Event));}});
  }finally{await act(async()=>root.unmount());for(const[key,value]of globals)value?Object.defineProperty(globalThis,key,value):Reflect.deleteProperty(globalThis,key);await browser.happyDOM.close();}
 }
+
+test("a title save preserves the saved description while its editor is still loading", async () => {
+ let finishLoading!: () => void;
+ const descriptionReady = new Promise<void>((resolve) => { finishLoading = resolve; });
+ await withDetail(async (h) => {
+  assert.match(h.container.textContent ?? "", /Açıklama düzenleyicisi yükleniyor/);
+  assert.equal(h.container.querySelector('[name="description"]'), null);
+  const title = h.container.querySelector<HTMLInputElement>('[name="title"]')!;
+  await act(async () => {
+   Object.getOwnPropertyDescriptor(h.browser.HTMLInputElement.prototype, "value")!.set!.call(title, "Updated title");
+   title.dispatchEvent(new h.browser.Event("input", {bubbles: true}) as unknown as Event);
+  });
+  await h.save();
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].expectedVersion, 7);
+  assert.equal(h.requests[0].product.title, "Updated title");
+  assert.equal(h.requests[0].product.description, product.description);
+  await act(async () => finishLoading());
+  assert.equal(h.container.querySelector<HTMLTextAreaElement>('[name="description"]')?.value, product.description);
+ }, [], false, descriptionReady);
+});
 
 test("normal description save preserves CAS, description-only origin, conflict text and independent SEO dirty state",async()=>withDetail(async h=>{
  assert.doesNotMatch(h.container.textContent??"",/Kaydedilmemiş ürün bilgileri/);

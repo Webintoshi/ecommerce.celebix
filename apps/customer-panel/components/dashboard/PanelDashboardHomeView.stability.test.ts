@@ -70,6 +70,29 @@ test('deferred background slice refresh preserves resolved content and an analyt
   await click(Array.from(container.querySelectorAll('button')).find(button=>button.textContent==='Tekrar dene')!);assert.equal(pending.length,2);assert.ok(container.querySelector('[data-dashboard-chart]')===chart,'resolved chart DOM is retained');await React.act(async()=>pending[1].reject(Error('authority_unavailable')));assert.equal(container.querySelector('[data-dashboard-chart]'),null);assert.match(container.textContent!,/Satış verisi alınamıyor/);
  });
 });
+test('the dashboard opens while background reads finish and loads customers on first disclosure', async () => {
+ const cart = deferred();
+ let customerReads = 0;
+ const {PanelDashboardHomeView: Home} = components({
+  '@/components/panel/PanelInitialDataGate': {
+   PanelInitialDataGate: ({children, pending}: any) => React.createElement('div', {'data-pending': String(pending)}, children),
+  },
+  '@/lib/abandoned-cart-ui/client': {abandonedCartApi: {getSummary: () => cart.promise}},
+  '@/lib/customer-ui/client': {customerApi: {summary: async () => { customerReads += 1; return customers; }}},
+ });
+ await withEditor(async ({container, render, click}) => {
+  await render(React.createElement(Home));
+  assert.ok(container.querySelector('[data-pending="false"] [data-dashboard-chart]'));
+  assert.equal(customerReads, 0);
+  const summary = container.querySelector<HTMLElement>('details.secondaryDetails summary')!;
+  await click(summary);
+  assert.equal(customerReads, 1);
+  await click(summary);
+  await click(summary);
+  assert.equal(customerReads, 1);
+  await React.act(async () => cart.resolve(carts));
+ });
+});
 test('loading and resolved-empty views keep shared data body slots and a reserved insight status area',async()=>{
  const{PanelDashboardPresentation:Presentation}=components();
  await withEditor(async({container,render,click})=>{

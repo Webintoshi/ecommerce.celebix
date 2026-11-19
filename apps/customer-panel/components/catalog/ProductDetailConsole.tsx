@@ -4,6 +4,7 @@ import { CommercialFeatureLink } from "@/components/commercial-packages/Commerci
 
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ContentAuthoringRequest, ContentAuthoringFieldOriginsInput, CatalogOnboardingOptions, CatalogProductEditorProjection, PermanentDeletionImpact, ProductVariant, CatalogVariantOrder } from "@celebix/saas-contracts";
 import type {ProductTaxChoice,ProductTaxRead,ProductTaxVariantRead} from '@celebix/saas-contracts';
@@ -26,7 +27,6 @@ import {
 import { formatTurkishMoney, formatTurkishMoneyInput } from "@/lib/catalog-ui/money";
 import type { AuthoringMediaBridge } from "@/lib/content-authoring-ui/image-alts";
 import type { ContentAuthoringBridge } from "@/components/content-authoring/ContentAuthoringPanel";
-import { ProductAdvancedEditor } from "@/components/catalog-onboarding/ProductAdvancedEditor";
 import { AttributeVariantPicker } from "@/components/catalog-onboarding/AttributeVariantPicker";
 import { ProductVariantBuilder, type VariantDraft } from "@/components/catalog-onboarding/ProductVariantBuilder";
 import { SkuInput } from "@/components/catalog/SkuInput";
@@ -37,16 +37,26 @@ import { CatalogOnboardingApiError, catalogOnboardingClient } from "@/lib/catalo
 import { catalogAdminApi } from "@/lib/catalog-admin-ui/client";
 import { assignVariantSkus, attributeChoices, deriveProductBaseSku, type CatalogAttributeChoice } from "@/lib/catalog-onboarding-ui/attribute-variants";
 import { createDirtyEditorRegistry, createDirtyNavigationGuard } from "@/lib/catalog-ui/dirty-navigation";
-import { ProductDescriptionField, ProductDescriptionPreview } from "./ProductDescriptionField";
+import { ProductDescriptionPreview } from "./ProductDescriptionPreview";
 import { ProductVariantGalleryEditor } from "./ProductVariantGalleryEditor";
 import { ProductMediaManager, restoreArchiveFocus } from "./ProductMediaManager";
 import { VariantPricingPolicyControl } from "@/components/reference-pricing/VariantPricingPolicyControl";
 import { PermanentDeleteDialog } from "@/components/shared/PermanentDeleteDialog";
+import { ProductThumbnailPhoto } from "@/components/shared/ProductThumbnail";
 import { usePanelTopbarChrome } from "@/components/panel/PanelTopbarChrome";
 import catalogStyles from "./catalog-operations.module.css";
 import { CatalogWorkspaceLoading } from "./CatalogWorkspaceLoading";
 import styles from "./product-detail-workspace.module.css";
 import {CatalogSortArea,CatalogSortItem} from "@/components/catalog/CatalogSortArea";
+
+const ProductDescriptionField = dynamic(
+  () => import("./ProductDescriptionField").then(module => module.ProductDescriptionField),
+  { ssr: false, loading: () => <div className={styles.descriptionLoading} role="status">Açıklama düzenleyicisi yükleniyor…</div> },
+);
+const ProductAdvancedEditor = dynamic(
+  () => import("@/components/catalog-onboarding/ProductAdvancedEditor").then(module => module.ProductAdvancedEditor),
+  { ssr: false, loading: () => <p role="status">Satış ayarları yükleniyor…</p> },
+);
 
 function value(data: FormData, key: string) {
   const candidate = data.get(key);
@@ -210,7 +220,7 @@ function ProductDetailConsoleWorkspace({
     if (!detail) throw new Error("product_unavailable");
     const data = generalFormRef.current ? new FormData(generalFormRef.current) : null;
     const variants = captureCurrentVariantFacts();
-    return {productVersion:detail.product.version,currentDraft:{title:data ? value(data,"title") : detail.product.title,description:data ? value(data,"description") : detail.product.description ?? null,variants},draftRevision:JSON.stringify([data ? [...data.entries()] : [detail.product.title,detail.product.description],variants,variantContentRevision.current])};
+    return {productVersion:detail.product.version,currentDraft:{title:data ? value(data,"title") : detail.product.title,description:data?.has("description") ? value(data,"description") : detail.product.description ?? null,variants},draftRevision:JSON.stringify([data ? [...data.entries()] : [detail.product.title,detail.product.description],variants,variantContentRevision.current])};
   }
 
   usePanelTopbarChrome({ title: "", hideHeading: true });
@@ -530,7 +540,8 @@ function ProductDetailConsoleWorkspace({
     if (detail === undefined || !canManage || detail.product.status === "archived") return;
     const data = new FormData(event.currentTarget);
     const parsed = buildProductUpdatePayload({
-      title: value(data, "title"), slug: detail.product.slug, description: value(data, "description"),
+      title: value(data, "title"), slug: detail.product.slug,
+      description: data.has("description") ? value(data, "description") : detail.product.description ?? "",
       status: detail.product.status, currency: value(data, "currency"),
       ...(taxDirty.current?{taxChoice:productTaxChoice}:{}),
     }, detail.product.version);
@@ -812,7 +823,9 @@ function ProductDetailConsoleWorkspace({
             <div className={styles.productCore}>
               <div className={styles.productCover}>
               <div className={styles.heroImage}>
-                {cover?.publicUrl ? <img src={cover.publicUrl} alt={cover.altText || product.title} /> : <ImageIcon aria-label="Kapak görseli yok" />}
+                {cover?.publicUrl ? <ProductThumbnailPhoto key={cover.publicUrl} imageUrl={cover.publicUrl}
+                  storeId={product.storeId} size="cover" alt={cover.altText || product.title} className=""
+                  loading="eager" fallback={<ImageIcon aria-label="Kapak görseli yok" />} /> : <ImageIcon aria-label="Kapak görseli yok" />}
               </div>
                 <a className={styles.photoAction} href="#product-images"><Pencil aria-hidden="true" /> Görselleri düzenle</a>
               </div>
@@ -823,10 +836,9 @@ function ProductDetailConsoleWorkspace({
                       <label className="field field-wide"><span>Ürün adı <b>*</b></span><input name="title" required maxLength={200} defaultValue={product.title} /></label>
                       <input type="hidden" name="currency" value={product.currency} readOnly />
                       <ProductDescriptionField aiAvailable={aiAvailable} className="field field-wide" rows={4} defaultValue={product.description ?? ""} initialOrigin={savedDescriptionOrigin.current.description ?? null} readOnly={busy !== ""} onValueChange={() => markDetailDirty("product")} onOriginChange={(origin) => { if (origin === null && !Object.hasOwn(savedDescriptionOrigin.current, "description")) return; pendingOrigins.current = {...pendingOrigins.current,description:origin}; }} authoring={{media:{captureImages:()=>mediaAuthoringBridge.current?.captureImages()??[],canApplyImageAlts:(results,captured)=>mediaAuthoringBridge.current?.canApplyImageAlts(results,captured)??false,applyImageAlts:(results,captured,onApplied)=>mediaAuthoringBridge.current?.applyImageAlts(results,captured,onApplied)??false},fields:["description","seoTitle","seoDescription"],canApplyField:(field,generation)=>seoAuthoringBridge.current?.canApply?.(field,generation,null) ?? false,applyField:(field,generation)=>seoAuthoringBridge.current?.apply(field,generation,null) ?? false,capture:()=>{
-                        const data = generalFormRef.current ? new FormData(generalFormRef.current) : new FormData();
                         const seo = seoAuthoringBridge.current?.capture();
                         const current = captureCurrentProductDraft();
-                        return {sessionId:authoringIdentity.current,draftRevision:JSON.stringify([current.draftRevision,seo?.lifecycle.draftRevision]),request:{draftId:authoringIdentity.current,productId:product.id,productVersion:product.version,profileVersion:onboarding?.editor.profile.version ?? null,currentDraft:{...seo?.request.currentDraft,title:generalFormRef.current ? value(data,"title") : product.title,description:value(data,"description"),seoTitle:seo?.request.currentDraft.seoTitle ?? seoPreviewDraft?.title ?? onboarding?.editor.profile.seoTitle ?? null,seoDescription:seo?.request.currentDraft.seoDescription ?? seoPreviewDraft?.description ?? onboarding?.editor.profile.seoDescription ?? null,categoryIds:seo?.request.currentDraft.categoryIds ?? onboarding?.editor.categoryIds ?? [],brandId:seo ? seo.request.currentDraft.brandId : onboarding?.editor.resourceIds.brand ?? null,variants:current.currentDraft.variants},action:"improve",fields:["description","seoTitle","seoDescription"],locale:"tr-TR",tone:"neutral",length:"medium",note:"",selection:null}};
+                        return {sessionId:authoringIdentity.current,draftRevision:JSON.stringify([current.draftRevision,seo?.lifecycle.draftRevision]),request:{draftId:authoringIdentity.current,productId:product.id,productVersion:product.version,profileVersion:onboarding?.editor.profile.version ?? null,currentDraft:{...seo?.request.currentDraft,title:current.currentDraft.title,description:current.currentDraft.description,seoTitle:seo?.request.currentDraft.seoTitle ?? seoPreviewDraft?.title ?? onboarding?.editor.profile.seoTitle ?? null,seoDescription:seo?.request.currentDraft.seoDescription ?? seoPreviewDraft?.description ?? onboarding?.editor.profile.seoDescription ?? null,categoryIds:seo?.request.currentDraft.categoryIds ?? onboarding?.editor.categoryIds ?? [],brandId:seo ? seo.request.currentDraft.brandId : onboarding?.editor.resourceIds.brand ?? null,variants:current.currentDraft.variants},action:"improve",fields:["description","seoTitle","seoDescription"],locale:"tr-TR",tone:"neutral",length:"medium",note:"",selection:null}};
                       }}} />
                     </fieldset>
                     <div className={styles.summaryStrip}>
@@ -851,7 +863,7 @@ function ProductDetailConsoleWorkspace({
             </div>
           </section>
 
-          <ProductMediaManager productId={productId} canManage={canManage && !archived} canArchive={canArchive} onActiveMediaChange={receiveActiveMedia} onAuthoringMediaBridgeChange={receiveMediaAuthoringBridge} />
+          <ProductMediaManager productId={productId} storeId={product.storeId} canManage={canManage && !archived} canArchive={canArchive} onActiveMediaChange={receiveActiveMedia} onAuthoringMediaBridgeChange={receiveMediaAuthoringBridge} />
 
           <section ref={variantSectionRef} id="product-variants" className={styles.variants} aria-labelledby="variants-title">
             <div className={styles.sectionHeader}>

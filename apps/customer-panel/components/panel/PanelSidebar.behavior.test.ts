@@ -15,7 +15,7 @@ const MODEL = {
   locale: "tr-TR", storeLogoUrl: "https://media.example.test/stores/alpler/logo.png",
 };
 
-type SidebarOptions = { mode?: "desktop" | "drawer"; open?: boolean; onClose?: () => void };
+type SidebarOptions = { mode?: "desktop" | "drawer"; open?: boolean; onClose?: () => void; onRestoreFocus?: () => void };
 
 async function mounted(verify: (container: HTMLElement, browser: Window, render: (model: PanelClientChromeModel, options?: SidebarOptions) => Promise<void>) => Promise<void>) {
   const browser = new Window({ url: "https://panel.example.test/" });
@@ -42,18 +42,9 @@ async function mounted(verify: (container: HTMLElement, browser: Window, render:
     return compiled.exports;
   };
   const switcher = await compile("./StoreSwitcher.tsx", {});
-  const motionTags = new Map<PropertyKey, React.ComponentType<Record<string, unknown>>>();
   const compiled = await compile("./PanelSidebar.tsx", {
     "next/link": { __esModule: true, default: native("a") },
     "next/image": { __esModule: true, default: ({ priority: _priority, ...props }: Record<string, unknown>) => createElement("img", props) },
-    "framer-motion": {
-      AnimatePresence: ({ onExitComplete: _exitComplete, ...props }: Record<string, unknown>) => createElement("div", props, props.children as React.ReactNode),
-      motion: new Proxy({}, { get: (_target, tag) => {
-        if (!motionTags.has(tag)) motionTags.set(tag, ({ initial: _initial, animate: _animate, exit: _exit, transition: _transition, ...props }: Record<string, unknown>) => createElement(String(tag), props, props.children as React.ReactNode));
-        return motionTags.get(tag);
-      } }),
-      useReducedMotion: () => true,
-    },
     "./StoreSwitcher": switcher,
     "./PanelNavigation": { PanelNavigation: ({ cashierOverviewAvailable }: { cashierOverviewAvailable?: boolean }) => createElement("nav", { "aria-label": "Panel menüsü", "data-overview-available": String(cashierOverviewAvailable === true) }) },
     "./LogoutButton": { LogoutButton: () => createElement("button", { type: "button" }, "Çıkış") },
@@ -147,5 +138,100 @@ test("the multi-store drawer wraps keyboard focus through the visible store swit
     assert.ok(browser.document.activeElement as unknown === logout, "reverse tab should wrap to logout");
     await act(async () => browser.dispatchEvent(new browser.KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
     assert.equal(closed, 1);
+  });
+});
+
+test("drawer closing retains its modal surface until the native transition finishes and restores focus once", async () => {
+  await mounted(async (container, _browser, render) => {
+    let restored = 0;
+    let finish!: () => void;
+    const finished = new Promise<void>(resolve => { finish = resolve; });
+    const options = { mode: "drawer" as const, onRestoreFocus: () => { restored += 1; } };
+    await render(MODEL, { ...options, open: true });
+    const drawer = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    Object.defineProperty(drawer, "getAnimations", { configurable: true, value: () => [{ finished }] });
+    await render(MODEL, { ...options, open: false });
+    assert.ok(drawer.isConnected);
+    assert.equal(drawer.hasAttribute("data-closing"), true);
+    assert.equal(restored, 0);
+    await act(async () => finish());
+    assert.equal(container.querySelector('[role="dialog"]'), null);
+    assert.equal(restored, 1);
+  });
+});
+
+test("reopening cancels pending exit cleanup and a stale transition cannot dismiss the current drawer", async () => {
+  await mounted(async (container, _browser, render) => {
+    let restored = 0;
+    let finish!: () => void;
+    const finished = new Promise<void>(resolve => { finish = resolve; });
+    const options = { mode: "drawer" as const, onRestoreFocus: () => { restored += 1; } };
+    await render(MODEL, { ...options, open: true });
+    const drawer = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    Object.defineProperty(drawer, "getAnimations", { configurable: true, value: () => [{ finished }] });
+    await render(MODEL, { ...options, open: false });
+    await render(MODEL, { ...options, open: true });
+    await act(async () => finish());
+    assert.ok(drawer.isConnected);
+    assert.equal(drawer.hasAttribute("data-closing"), false);
+    assert.equal(restored, 0);
+    assert.equal(document.activeElement?.getAttribute("aria-label"), "Panel menüsünü kapat");
+    Object.defineProperty(drawer, "getAnimations", { configurable: true, value: () => [] });
+    await render(MODEL, { ...options, open: false });
+    assert.equal(container.querySelector('[role="dialog"]'), null);
+    assert.equal(restored, 1);
+  });
+});
+
+test("reduced motion closes immediately and browsers without animation introspection still release the drawer", async () => {
+  await mounted(async (container, browser, render) => {
+    let restored = 0;
+    const options = { mode: "drawer" as const, onRestoreFocus: () => { restored += 1; } };
+    const matchMedia = browser.matchMedia;
+    browser.matchMedia = ((query: string) => ({ matches: query === "(prefers-reduced-motion: reduce)" })) as typeof browser.matchMedia;
+    await render(MODEL, { ...options, open: true });
+    await render(MODEL, { ...options, open: false });
+    assert.equal(container.querySelector('[role="dialog"]'), null);
+    assert.equal(restored, 1);
+    browser.matchMedia = matchMedia;
+    await render(MODEL, { ...options, open: true });
+    const drawer = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    Object.defineProperty(drawer, "getAnimations", { configurable: true, value: undefined });
+    await render(MODEL, { ...options, open: false });
+    assert.ok(drawer.isConnected);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 280)); });
+    assert.equal(container.querySelector('[role="dialog"]'), null);
+    assert.equal(restored, 2);
+  });
+});
+
+test("leaving the panel during an exit cancels its pending focus restoration", async () => {
+  let restored = 0;
+  let finish!: () => void;
+  const finished = new Promise<void>(resolve => { finish = resolve; });
+  await mounted(async (container, _browser, render) => {
+    const options = { mode: "drawer" as const, onRestoreFocus: () => { restored += 1; } };
+    await render(MODEL, { ...options, open: true });
+    Object.defineProperty(container.querySelector('[role="dialog"]')!, "getAnimations", { configurable: true, value: () => [{ finished }] });
+    await render(MODEL, { ...options, open: false });
+  });
+  await act(async () => finish());
+  assert.equal(restored, 0);
+});
+
+test("the close button, backdrop and existing rightward swipe all request the same dismissal", async () => {
+  await mounted(async (container, browser, render) => {
+    let closed = 0;
+    await render(MODEL, { mode: "drawer", open: true, onClose: () => { closed += 1; } });
+    await act(async () => (container.querySelector(".drawerBackdrop") as HTMLButtonElement).click());
+    await act(async () => (container.querySelector(".drawerClose") as HTMLButtonElement).click());
+    const drawer = container.querySelector('[role="dialog"]')!;
+    const touch = (type: string, clientX: number) => {
+      const event = new browser.Event(type, { bubbles: true });
+      Object.defineProperty(event, "touches", { value: [{ clientX }] });
+      drawer.dispatchEvent(event as unknown as Event);
+    };
+    await act(async () => { touch("touchstart", 10); touch("touchmove", 90); touch("touchend", 90); });
+    assert.equal(closed, 3);
   });
 });

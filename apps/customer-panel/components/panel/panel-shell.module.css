@@ -1015,7 +1015,11 @@
     border: 0;
     background: rgb(0 0 0 / 45%);
     cursor: pointer;
+    opacity: 1;
+    transition: opacity .2s ease-in-out;
   }
+
+  .drawerBackdrop[data-closing] { opacity: 0; }
 
   .drawerSurface {
     position: fixed;
@@ -1029,7 +1033,10 @@
     padding: calc(1rem + env(safe-area-inset-top, 0px)) 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
     box-shadow: -18px 0 44px rgb(0 0 0 / 26%);
     transform: translateX(0);
+    transition: transform .2s ease-in-out;
   }
+
+  .drawerSurface[data-closing] { transform: translateX(100%); }
 
   .drawerSurface .sidebarFooter {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1037,6 +1044,11 @@
     margin-bottom: calc(-1rem - env(safe-area-inset-bottom, 0px));
     padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
   }
+}
+
+@starting-style {
+  .drawerBackdrop { opacity: 0; }
+  .drawerSurface { transform: translateX(100%); }
 }
 
 @media (min-width: 1025px) {

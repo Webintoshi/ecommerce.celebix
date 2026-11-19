@@ -10,13 +10,13 @@ import { Window } from "happy-dom";
 import ts from "typescript";
 import * as productImages from "../../lib/panel-product-images.ts";
 
-type ThumbnailProps = Readonly<{ imageUrl?: string | null; className: string; storeId?: string; loading?: "eager" | "lazy" }>;
+type ThumbnailProps = Readonly<{ imageUrl?: string | null; className: string; storeId?: string; loading?: "eager" | "lazy"; size?: "thumbnail" | "card" | "cover"; width?: number; height?: number; draggable?: boolean }>;
 
 async function mountedThumbnail(verify: (
   container: HTMLElement,
   browser: Window,
   render: (imageUrl?: string | null, options?: Partial<ThumbnailProps>) => Promise<void>,
-) => Promise<void>) {
+) => Promise<void>, photo = false) {
   const browser = new Window({ url: "https://panel.example.test/products" });
   const globals = new Map<string, PropertyDescriptor | undefined>();
   for (const [key, value] of Object.entries({
@@ -40,7 +40,7 @@ async function mountedThumbnail(verify: (
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => String(key) }) };
     throw new Error(`unexpected_import:${name}`);
   }, compiled, compiled.exports);
-  const Component = compiled.exports.ProductThumbnail as React.ComponentType<ThumbnailProps>;
+  const Component = compiled.exports[photo ? "ProductThumbnailPhoto" : "ProductThumbnail"] as React.ComponentType<ThumbnailProps>;
   const container = browser.document.createElement("div");
   browser.document.body.append(container);
   const root = createRoot(container as unknown as HTMLElement);
@@ -93,6 +93,24 @@ test("managed thumbnails use a small rendition, then original, then package fall
     await render(source, { storeId: "89e1e15f-8282-4e9b-ae3e-f417501bd54a" });
     assert.equal(container.querySelector("img")?.getAttribute("src"), source, "tenant change resets the error state and foreign sources stay original");
   });
+});
+
+test("card and cover photo profiles keep their rendered frame and existing interaction attributes", async () => {
+  const storeId = "ff465e64-1491-40ef-8840-c66281155a1d";
+  const source = `https://media.saas-staging.celebix.site/stores/${storeId}/products/92726f06-8871-48d6-ae09-d3f3d8aa03e6/11111111-1111-4111-8111-111111111111.webp`;
+  for (const [size, low, high] of [["card", 192, 384], ["cover", 256, 512]] as const) {
+    await mountedThumbnail(async (container, _browser, render) => {
+      await render(source, { storeId, size, draggable: false, loading: "eager" });
+      const image = container.querySelector("img")!;
+      assert.match(image.getAttribute("src")!, new RegExp(`w=${low}&q=75$`));
+      assert.match(image.getAttribute("srcset")!, new RegExp(`w=${high}&q=75 2x$`));
+      assert.equal(image.getAttribute("width"), String(low));
+      assert.equal(image.getAttribute("height"), String(low));
+      assert.equal(image.getAttribute("class"), "productFrame");
+      assert.equal(image.getAttribute("draggable"), "false");
+      assert.equal(image.getAttribute("loading"), "eager");
+    }, true);
+  }
 });
 
 test("missing product photos use the package fallback without a broken image request", async () => {

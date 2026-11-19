@@ -2,6 +2,7 @@
 import { PanelInitialDataGate } from "@/components/panel/PanelInitialDataGate";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Archive,
   ArrowDownUp,
@@ -48,7 +49,6 @@ import { catalogProductListQueryDigest } from "@celebix/saas-contracts";
 import { ProductThumbnailPhoto } from "@/components/shared/ProductThumbnail";
 import { PanelTopbarBridge } from "@/components/panel/PanelTopbarChrome";
 import { PermanentDeleteDialog } from "@/components/shared/PermanentDeleteDialog";
-import { ProductCategoryRankConsole } from "@/components/catalog/ProductCategoryRankConsole";
 import { catalogOnboardingClient } from "@/lib/catalog-onboarding-ui/client";
 import {
   CatalogApiError,
@@ -60,6 +60,11 @@ import { parseProductListUrlState, productListUrlStateQuery } from "@/lib/catalo
 import { productStockPresentation } from "@/lib/catalog-ui/stock-presentation";
 import catalogStyles from "./catalog-operations.module.css";
 import listStyles from "./product-list.module.css";
+
+const ProductCategoryRankConsole = dynamic(
+  () => import("@/components/catalog/ProductCategoryRankConsole").then(module => module.ProductCategoryRankConsole),
+  { ssr: false, loading: () => <p role="status">Vitrin sırası yükleniyor…</p> },
+);
 
 type Filter = "all" | "draft" | "active" | "archived";
 type StockFilter = "all" | CatalogProductStockFilter;
@@ -421,7 +426,9 @@ export function ProductListConsole({
     return () => window.removeEventListener("popstate", restore);
   }, []);
 
+  const needsQuickOptions = filterOpen || rankMode || Boolean(categoryId || brandId || collectionId);
   useEffect(() => {
+    if (!needsQuickOptions || quickOptionsState !== "loading") return;
     let current = true;
     void requestQuickOptions().then((options) => {
       if (current) {
@@ -432,7 +439,7 @@ export function ProductListConsole({
       if (current) setQuickOptionsState("unavailable");
     });
     return () => { current = false; };
-  }, [requestQuickOptions]);
+  }, [needsQuickOptions, quickOptionsState, requestQuickOptions]);
 
 
   useEffect(() => {

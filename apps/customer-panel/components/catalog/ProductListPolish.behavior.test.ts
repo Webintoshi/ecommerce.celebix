@@ -1,19 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
+import type { CatalogOnboardingOptions } from "@celebix/saas-contracts";
 import { compile, mounted, click } from "../../lib/mira-final-test-support.ts";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const product = { id: ID, title: "Örnek ürün", slug: "ornek", currency: "TRY", status: "active", version: 3, createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z" };
 const summary = { totalProducts: 1, activeProducts: 1, draftProducts: 0, outOfStockVariants: 0, productsWithoutMedia: 1, activeMedia: 0, activeVariants: 1, productLimit: 100 };
-function component(status = "active", api: Record<string, unknown> = {}) {
+function component(status = "active", api: Record<string, unknown> = {}, getOptions: () => Promise<CatalogOnboardingOptions> = async () => ({ categories: [], resources: [], locations: [], channels: [] })) {
   return compile(process.env.PRODUCTS_POLISH_TEST_SOURCE || "components/catalog/ProductListConsole.tsx", {
     "@/lib/catalog-ui/client": { CatalogApiError: class extends Error {}, catalogApi: {
       listProducts: async () => ({ items: [{ ...product, status }], catalogTotal: 1 }),
       getDashboardSummary: async () => summary,
       ...api,
     } },
-    "@/lib/catalog-onboarding-ui/client": { catalogOnboardingClient: { getOptions: async () => ({ categories: [], resources: [], channels: [] }) } },
+    "@/lib/catalog-onboarding-ui/client": { catalogOnboardingClient: { getOptions } },
     "@/components/catalog/ProductCategoryRankConsole": { ProductCategoryRankConsole: () => null },
   }).ProductListConsole;
 }
@@ -23,6 +24,34 @@ test("product comparison exposes its own table caption and column headers", asyn
     const table = host.querySelector("table.catalog-table");
     assert.equal(table.caption?.textContent, "Ürünler");
     assert.equal(table.querySelectorAll("th[scope=col]").length, table.querySelectorAll("thead th").length);
+  });
+});
+
+test("product filters load their options on demand and retain them across reopening", async () => {
+  let optionCalls = 0;
+  let resolveOptions!: (options: CatalogOnboardingOptions) => void;
+  const loadingOptions = new Promise<CatalogOnboardingOptions>((resolve) => { resolveOptions = resolve; });
+  const Console = component("active", {}, () => { optionCalls += 1; return loadingOptions; });
+  await mounted(Console, { canManage: true }, async host => {
+    assert.equal(host.querySelector('a[href="/products/new"]')?.textContent, "Ürün Ekle");
+    assert.equal(optionCalls, 0);
+    await click(host, "Filtre");
+    assert.equal(optionCalls, 1);
+    const categories = () => host.querySelector('[aria-label="Kategori filtresi"]');
+    assert.equal(categories().disabled, true);
+    await click(host, "Filtre");
+    await click(host, "Filtre");
+    assert.equal(optionCalls, 1);
+    await React.act(async () => resolveOptions({
+      categories: [{ id: ID, name: "Giyim", slug: "giyim", position: 0 }],
+      resources: [], locations: [], channels: [],
+    }));
+    assert.equal(categories().disabled, false);
+    assert.equal(categories().querySelector(`option[value="${ID}"]`)?.textContent, "Giyim");
+    await click(host, "Filtre");
+    await click(host, "Filtre");
+    assert.equal(optionCalls, 1);
+    assert.equal(categories().disabled, false);
   });
 });
 

@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "d1032f798f1f5e86cf48eb0c0529b9141a3de7ff286ccbe2a2cd2a691927c985",
+  "inputDigest": "13afb23f8032c5dc34a4db6f9843f49311fc5329524fe4f55e57c32b968bc829",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -3745,7 +3745,7 @@
     },
     {
       "path": "packages/saas-contracts/package.json",
-      "sha256": "bec82a65969e139976d2764fbd3b2e634fccf6c374ca59a99f53e9a404a73229"
+      "sha256": "ea782dff48963f04af7f64043e3f5bfb0f102868737357c68ee2438cc98250de"
     },
     {
       "path": "packages/saas-contracts/src/abandoned-carts/index.ts",
@@ -5861,7 +5861,7 @@
     },
     {
       "path": "packages/storefront-design-ui/package.json",
-      "sha256": "2ffe387d2a41ca2fa449376b30e3e7220ae7f85f3cf5b83f517fc1be14149a10"
+      "sha256": "b6112ed561413319170adcff929acb5891a1aeec7218b488f4d8301d1fef9d88"
     },
     {
       "path": "packages/storefront-design-ui/src/HomepageSectionContainer.tsx",

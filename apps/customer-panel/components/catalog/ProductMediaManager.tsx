@@ -7,6 +7,7 @@ import { Archive, ArrowLeft, ArrowRight, GripVertical, Image as ImageIcon, Image
 import { imageSignature, type AuthoringMediaBridge } from "@/lib/content-authoring-ui/image-alts";
 import { ProductMediaApiError, productMediaApi } from "@/lib/catalog-ui/media-client";
 import { CatalogSortArea, CatalogSortItem } from "./CatalogSortArea";
+import { ProductThumbnailPhoto } from "@/components/shared/ProductThumbnail";
 import styles from "./product-media-manager.module.css";
 
 function safeMessage(error: unknown) {
@@ -27,12 +28,14 @@ export function restoreArchiveFocus(trigger: HTMLElement | null, fallback: HTMLE
 
 function ProductMediaManagerWorkspace({
   productId,
+  storeId,
   canManage = false,
   canArchive = false,
   onActiveMediaChange,
   onAuthoringMediaBridgeChange,
 }: Readonly<{
   productId: string;
+  storeId?: string;
   canManage?: boolean;
   canArchive?: boolean;
   onActiveMediaChange?: (media: readonly ProductMediaLifecycle[]) => void;
@@ -355,7 +358,9 @@ function ProductMediaManagerWorkspace({
             <CatalogSortItem as="article" className={styles.card} id={item.id} key={item.id}>{drag => <>
               <div className={styles.thumbnail}>
                 <button {...drag.pointerProps} type="button" tabIndex={-1} className={styles.imageButton} aria-label={`${index + 1}. ürün görseli`}>
-                  {item.publicUrl ? <img src={item.publicUrl} alt={item.altText || `Ürün görseli ${index + 1}`} loading="lazy" draggable={false} /> : <span className={styles.purgedImage} aria-label="Görsel kalıcı olarak temizlendi"><ImageIcon aria-hidden="true" /></span>}
+                  {item.publicUrl ? <ProductThumbnailPhoto key={`${storeId ?? ""}:${item.publicUrl}`} imageUrl={item.publicUrl} storeId={storeId} size="card"
+                    alt={item.altText || `Ürün görseli ${index + 1}`} width={item.width ?? 192} height={item.height ?? 192} className="" loading="lazy" draggable={false}
+                    fallback={<span className={styles.purgedImage} aria-label="Görsel yüklenemedi"><ImageIcon aria-hidden="true" /></span>} /> : <span className={styles.purgedImage} aria-label="Görsel kalıcı olarak temizlendi"><ImageIcon aria-hidden="true" /></span>}
                 </button>
                 {tab === "active" && index === 0 ? <span className={styles.coverBadge}>Kapak</span> : <span className={styles.positionBadge}>{String(index + 1).padStart(2, "0")}</span>}
                 {canManage && tab === "active" ? <button {...drag.handleProps} className={styles.dragHandle} title="Sürükleyerek sırala"><GripVertical aria-hidden="true" /></button> : null}

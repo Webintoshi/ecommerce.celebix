@@ -98,7 +98,7 @@ function ProviderCatalogSurface(props: ProviderCatalogProps & Readonly<{
             const tone = providerLifecycleTone(card);
             return <article className={styles.providerCard} key={card.providerCode}>
               <div className={styles.providerCardTop}>
-                <div className={styles.providerLogo}><Image src={card.logoPath} alt={`${card.label} logosu`} width={96} height={32} /></div>
+                <div className={styles.providerLogo}><Image unoptimized src={card.logoPath} alt={`${card.label} logosu`} width={96} height={32} /></div>
                 <span className={styles[`tone-${tone}`]}>{card.lifecycleLabel}</span>
               </div>
               <div className={styles.providerCardHeading}>

@@ -13,6 +13,22 @@ const nativeRequire = createRequire(import.meta.url);
 const styles = new Proxy({}, { get: (_, key) => key === "__esModule" ? true : key === "default" ? styles : String(key) });
 const passthrough = ({ children }: any) => createElement("div", null, children);
 
+export function resolveDynamicTestComponent(
+  load: () => Promise<React.ComponentType<any>>,
+  options?: { loading?: React.ComponentType },
+) {
+  return function DynamicTestComponent(props: Record<string, unknown>) {
+    const [Component, setComponent] = React.useState<React.ComponentType<any>>();
+    React.useEffect(() => {
+      let active = true;
+      void load().then((Resolved) => { if (active) setComponent(() => Resolved); });
+      return () => { active = false; };
+    }, []);
+    if (Component) return createElement(Component, props);
+    return options?.loading ? createElement(options.loading) : null;
+  };
+}
+
 // Compile the actual consumer; only browser/framework chrome and explicitly supplied
 // network boundaries are doubled. Unexpected dependencies still fail the test.
 export function compile(path: string, overrides: Record<string, any> = {}): any {

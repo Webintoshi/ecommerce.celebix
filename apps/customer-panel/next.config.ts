@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { NextConfig } from "next";
-import { panelProductImagePatterns } from "./lib/panel-product-images";
+import { panelProductImagePatterns, panelProductImageWidths } from "./lib/panel-product-images";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
     remotePatterns: panelProductImagePatterns,
-    imageSizes: [48, 96],
+    imageSizes: [...panelProductImageWidths],
     formats: ["image/webp"],
     maximumRedirects: 0,
     maximumResponseBody: 6 * 1024 * 1024,

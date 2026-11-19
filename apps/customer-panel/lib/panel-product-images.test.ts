@@ -18,6 +18,18 @@ test("each tenant's public product raster gets small density-aware thumbnails", 
   }
 });
 
+test("gallery cards and detail covers select only their fixed density profiles", () => {
+  for (const [size, low, high] of [["card", 192, 384], ["cover", 256, 512]] as const) {
+    const rendition = panelProductImageSources(source, STORE, size);
+    assert.ok(rendition);
+    assert.equal(rendition.src, `/_next/image?url=${encodeURIComponent(source)}&w=${low}&q=75`);
+    assert.equal(rendition.srcSet, `${rendition.src} 1x, /_next/image?url=${encodeURIComponent(source)}&w=${high}&q=75 2x`);
+  }
+  for (const size of ["1920", "toString", "__proto__", "", { width: 1920 }]) {
+    assert.equal(panelProductImageSources(source, STORE, size as "card"), undefined);
+  }
+});
+
 test("unknown, foreign, private, noncanonical and external sources keep their original URL", () => {
   for (const url of [source.replace(STORE, OTHER), source.replace("https:", "http:"),
     source.replace("media.saas-staging.celebix.site", "media.saas-staging.celebix.site.evil.test"),
@@ -35,11 +47,11 @@ test("unknown, foreign, private, noncanonical and external sources keep their or
 test("the public optimizer accepts only bounded canonical raster requests", () => {
   const params = new URLSearchParams({ url: source, w: "48", q: "75" });
   assert.equal(isPanelProductImageRequest(params), true);
-  for (const [key, value] of [["w", "96"], ["url", source.replace(STORE, OTHER)]]) {
+  for (const [key, value] of [["w", "96"], ["w", "192"], ["w", "384"], ["w", "256"], ["w", "512"], ["url", source.replace(STORE, OTHER)]]) {
     const valid = new URLSearchParams(params); valid.set(key!, value!);
     assert.equal(isPanelProductImageRequest(valid), true);
   }
-  for (const [key, value] of [["w", "1920"], ["w", "048"], ["q", "100"], ["url", "/api/private"],
+  for (const [key, value] of [["w", "1920"], ["w", "640"], ["w", "193"], ["w", "0512"], ["w", "048"], ["q", "100"], ["url", "/api/private"],
     ["url", source + "?token=private"], ["url", source.replace("products", "private")]]) {
     const invalid = new URLSearchParams(params); invalid.set(key!, value!);
     assert.equal(isPanelProductImageRequest(invalid), false);

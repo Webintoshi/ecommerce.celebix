@@ -76,6 +76,7 @@
 .heroImage { display: grid; position: relative; width: 100%; aspect-ratio: 240 / 312; place-items: center; overflow: hidden; border: 1px solid #e9e0d6; border-radius: 9px; background: #eee7df; color: #9a8d80; }
 .heroImage img { width: 100%; height: 100%; object-fit: cover; }
 .heroImage > svg { width: 36px; height: 36px; }
+.descriptionLoading { display: grid; min-height: 10rem; place-items: center; font-size: .875rem; }
 .photoAction { display: inline-flex; min-width: 0; min-height: 36px; align-items: center; justify-content: center; gap: 6px; border: 2px solid transparent; border-radius: var(--cp-button-radius); background-color: var(--cp-control-background); background-clip: padding-box; padding: 0 8px; color: var(--cp-text-primary); font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; text-decoration: none; }
 .photoAction:hover { background-color: var(--cp-surface); color: var(--cp-text-primary); }
 .photoAction svg { width: 14px; height: 14px; flex: 0 0 14px; }

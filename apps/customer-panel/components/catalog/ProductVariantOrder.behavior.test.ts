@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React,{act,createElement}from'react';
 import{Window}from'happy-dom';
-import{compile}from'../../lib/mira-final-test-support.ts';
+import{compile,resolveDynamicTestComponent}from'../../lib/mira-final-test-support.ts';
 import{CatalogApiError}from'../../lib/catalog-ui/client.ts';
 import{dragCatalogItem,installCatalogSortRects}from'./catalog-sort-test-utils.ts';
 const p='11111111-1111-4111-8111-111111111111',a='22222222-2222-4222-8222-222222222222',b='33333333-3333-4333-8333-333333333333';
@@ -19,7 +19,8 @@ async function fixture(run:(h:{host:HTMLElement;browser:Window;requests:any[];fa
  '@/lib/catalog-onboarding-ui/client':{CatalogOnboardingApiError:Error,catalogOnboardingClient:{getOptions:async()=>({categories:[],channels:[],resources:[]}),getProductEditor:async()=>({product,variants:[],profile:{productType:'physical',minimumPurchaseQuantity:1,version:1},resourceIds:{collections:[],tags:[],attributes:[]},categoryIds:[],channelIds:[]})}},
  '@/components/catalog-onboarding/ProductAdvancedEditor':{ProductAdvancedEditor:empty},'@/components/catalog-onboarding/AttributeVariantPicker':{AttributeVariantPicker:empty},'@/components/catalog-onboarding/ProductVariantBuilder':{ProductVariantBuilder:empty},
  '@/components/catalog/SkuInput':{SkuInput:field},'@/components/catalog/BarcodeInput':{BarcodeInput:field},
- './ProductDescriptionField':{ProductDescriptionField:()=>createElement('textarea',{name:'description'}),ProductDescriptionPreview:empty},
+ 'next/dynamic':resolveDynamicTestComponent,'./ProductDescriptionPreview':{ProductDescriptionPreview:empty},
+ './ProductDescriptionField':{ProductDescriptionField:()=>createElement('textarea',{name:'description'})},
  './ProductVariantGalleryEditor':{ProductVariantGalleryEditor:({children}:any)=>children({thumbnail:empty})},'./ProductMediaManager':{ProductMediaManager:empty,restoreArchiveFocus(){}},
  '@/components/reference-pricing/VariantPricingPolicyControl':{VariantPricingPolicyControl:empty},'@/components/shared/PermanentDeleteDialog':{PermanentDeleteDialog:empty},'@/components/panel/PanelTopbarChrome':{usePanelTopbarChrome(){}},
  });

@@ -1,4 +1,4 @@
-import { compile as compileTaxFields } from "../../lib/mira-final-test-support.ts";
+import { compile as compileTaxFields, resolveDynamicTestComponent } from "../../lib/mira-final-test-support.ts";
 import * as productTax from "../../lib/catalog-ui/product-tax.ts";
 import { compile as compileCatalogLoading } from "../../lib/mira-final-test-support.ts";
 import assert from "node:assert/strict";
@@ -70,6 +70,7 @@ test("detail batch derives the product SKU and validates optional measurements b
     "@/lib/catalog-onboarding-ui/variant-matrix": variantMatrix,
   });
   const detail = await compile("./ProductDetailConsole.tsx", {
+    "next/dynamic": resolveDynamicTestComponent,
     "next/link": ({ children, ...props }: Record<string, unknown>) => createElement("a", props, children as React.ReactNode),
     "@/lib/catalog-admin-ui/client": { catalogAdminApi: { resources: async () => [] } },
     "@/lib/catalog-onboarding-ui/attribute-variants": attributeVariants,
@@ -85,7 +86,9 @@ test("detail batch derives the product SKU and validates optional measurements b
     "@/components/catalog-onboarding/ProductAdvancedEditor": { ProductAdvancedEditor: () => null },
     "@/components/catalog-onboarding/AttributeVariantPicker": { AttributeVariantPicker: (props: { onChange(rows: unknown[]): void }) => createElement(React.Fragment, {}, createElement(picker.AttributeVariantPicker as React.ComponentType<any>, props), createElement("button", { type: "button", onClick: () => props.onChange([row]) }, "Test kombinasyonu")) },
     "@/lib/catalog-onboarding-ui/client": { CatalogOnboardingApiError: ApiError, catalogOnboardingClient: { getOptions: async () => ({ categories: [], channels: [], resources: [] }), getProductEditor: async () => ({ product, variants: [], profile: { productType: "physical", minimumPurchaseQuantity: 1, version: 1 }, channelIds: [], categoryIds: [], resourceIds: { collections: [], tags: [] } }) } },
-    "./ProductDescriptionField": { ProductDescriptionField: () => createElement("textarea", { name: "description" }), ProductDescriptionPreview: () => null },
+    "./ProductDescriptionField": { ProductDescriptionField: () => createElement("textarea", { name: "description" }) },
+    "./ProductDescriptionPreview": { ProductDescriptionPreview: () => null },
+    "@/components/shared/ProductThumbnail": { ProductThumbnailPhoto: () => null },
     "./ProductVariantGalleryEditor": {ProductVariantGalleryEditor:({children}:any)=>children({thumbnail:()=>null})},
     "./ProductMediaManager": { ProductMediaManager: () => null, restoreArchiveFocus() {} },
     "@/components/reference-pricing/VariantPricingPolicyControl": { VariantPricingPolicyControl: () => null },
@@ -179,6 +182,7 @@ test("product detail passes native measurements to the real gram pricing editor"
   const variant = { id: "existing-variant", productId: product.id, title: "Standart", sku: "SRA-1341", attributes: {}, priceCents: 10000, stockQuantity: 3, stockTracking: true, version: 1, status: "active", measurements: { weight: { valueMilli: 14890, unit: "g" } } };
   class ApiError extends Error {}
   const detail = await compile("./ProductDetailConsole.tsx", {
+    "next/dynamic": resolveDynamicTestComponent,
     "next/link": link,
     "@/lib/catalog-admin-ui/client": { catalogAdminApi: { resources: async () => [] } },
     "@/lib/catalog-onboarding-ui/attribute-variants": attributeVariants,
@@ -194,7 +198,9 @@ test("product detail passes native measurements to the real gram pricing editor"
     "@/components/catalog-onboarding/ProductAdvancedEditor": { ProductAdvancedEditor: () => null },
     "@/components/catalog-onboarding/AttributeVariantPicker": { AttributeVariantPicker: () => null },
     "@/lib/catalog-onboarding-ui/client": { CatalogOnboardingApiError: ApiError, catalogOnboardingClient: { getOptions: async () => ({ categories: [], channels: [], resources: [] }), getProductEditor: async () => ({ product, variants: [], profile: { productType: "physical", minimumPurchaseQuantity: 1, version: 1 }, channelIds: [], categoryIds: [], resourceIds: { collections: [], tags: [] } }) } },
-    "./ProductDescriptionField": { ProductDescriptionField: () => null, ProductDescriptionPreview: () => null },
+    "./ProductDescriptionField": { ProductDescriptionField: () => null },
+    "./ProductDescriptionPreview": { ProductDescriptionPreview: () => null },
+    "@/components/shared/ProductThumbnail": { ProductThumbnailPhoto: () => null },
     "./ProductVariantGalleryEditor": { ProductVariantGalleryEditor: ({ children }: { children(props: unknown): React.ReactNode }) => children({ thumbnail: () => null }) },
     "./ProductMediaManager": { ProductMediaManager: () => null, restoreArchiveFocus() {} },
     "@/components/reference-pricing/VariantPricingPolicyControl": policy,

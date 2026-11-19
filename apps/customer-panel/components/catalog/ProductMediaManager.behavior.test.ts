@@ -15,7 +15,7 @@ const existingMedia = [1, 2, 3].map((position) => ({ id: `saved-${position}`, ve
 async function withMediaManager(
   upload: (file: File) => Promise<unknown>,
   verify: (container: HTMLElement, browser: Window, rerender: (props: Record<string, unknown>) => Promise<void>) => Promise<void>,
-  supplied: Readonly<{ media?: readonly Record<string, unknown>[]; api?: Record<string, unknown>; canManage?: boolean; canArchive?: boolean }> = {},
+  supplied: Readonly<{ storeId?: string; media?: readonly Record<string, unknown>[]; api?: Record<string, unknown>; canManage?: boolean; canArchive?: boolean }> = {},
 ) {
   const browser = new Window({ url: "https://panel.example.test/products/example" });
   const globals = new Map<string, PropertyDescriptor | undefined>();
@@ -51,6 +51,7 @@ async function withMediaManager(
     if (name === "lucide-react") return new Proxy({}, { get: () => () => createElement("svg") });
     if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_target, key) => String(key) }) };
     if (name === "./CatalogSortArea") return compile("components/catalog/CatalogSortArea.tsx");
+    if (name === "@/components/shared/ProductThumbnail") return compile("components/shared/ProductThumbnail.tsx");
     if (name === "@/lib/catalog-ui/media-client") return {
       ProductMediaApiError: class ProductMediaApiError extends Error {},
       productMediaApi: {
@@ -73,7 +74,7 @@ async function withMediaManager(
   browser.document.body.append(container);
   const root = createRoot(container as unknown as Parameters<typeof createRoot>[0]);
   try {
-    const props = { productId: "product-1", canManage: supplied.canManage ?? true, canArchive: supplied.canArchive ?? false };
+    const props = { productId: "product-1", storeId: supplied.storeId, canManage: supplied.canManage ?? true, canArchive: supplied.canArchive ?? false };
     const Component = compiled.exports.ProductMediaManager as React.ComponentType<typeof props>;
     await act(async () => root.render(createElement(Component, props)));
     await verify(container as unknown as HTMLElement, browser, async next => { await act(async () => root.render(createElement(Component, { ...props, ...next }))); });
@@ -94,6 +95,32 @@ async function choose(container: HTMLElement, browser: Window, files: File[]) {
     input.dispatchEvent(new browser.Event("change", { bubbles: true }) as unknown as Event);
   });
 }
+
+test("gallery cards resize trusted public photos, retry originals and leave upload blob previews native", async () => {
+  const storeId = "ff465e64-1491-40ef-8840-c66281155a1d";
+  const publicUrl = `https://media.saas-staging.celebix.site/stores/${storeId}/products/92726f06-8871-48d6-ae09-d3f3d8aa03e6/11111111-1111-4111-8111-111111111111.webp`;
+  const media = [{ ...existingMedia[0], publicUrl, width: 1024, height: 768 }];
+  await withMediaManager(async () => {}, async (container, browser) => {
+    let image = container.querySelector<HTMLImageElement>(".thumbnail img")!;
+    assert.match(image.getAttribute("src")!, /w=192&q=75$/);
+    assert.match(image.getAttribute("srcset")!, /w=384&q=75 2x$/);
+    assert.equal(image.getAttribute("width"), "1024");
+    assert.equal(image.getAttribute("height"), "768");
+    assert.equal(image.getAttribute("draggable"), "false");
+    assert.equal(image.getAttribute("loading"), "lazy");
+    await act(async () => image.dispatchEvent(new browser.Event("error") as unknown as Event));
+    image = container.querySelector<HTMLImageElement>(".thumbnail img")!;
+    assert.equal(image.getAttribute("src"), publicUrl);
+    assert.equal(image.hasAttribute("srcset"), false);
+    await act(async () => image.dispatchEvent(new browser.Event("error") as unknown as Event));
+    assert.equal(container.querySelector(".thumbnail img"), null);
+    assert.ok(container.querySelector('[aria-label="Görsel yüklenemedi"]'));
+    await choose(container, browser, [new browser.File(["photo"], "new.webp", { type: "image/webp" }) as unknown as File]);
+    const preview = container.querySelector('img[alt="Yüklenecek görsel önizlemesi"]');
+    assert.equal(preview?.getAttribute("src"), "blob:product-media-test");
+    assert.equal(preview?.getAttribute("srcset"), null);
+  }, { storeId, media });
+});
 
 async function submit(container: HTMLElement, browser: Window) {
   const form = container.querySelector("form.uploadForm")!;

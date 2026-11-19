@@ -1,11 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -77,15 +75,34 @@ export function PanelSidebar({ model, mode, open = false, onClose, onRestoreFocu
   const touchStart = useRef<number | null>(null);
   const touchCurrent = useRef<number | null>(null);
   const [drawerPresent, setDrawerPresent] = useState(open);
-  const reduceMotion = useReducedMotion();
-  const motionDuration = reduceMotion ? 0.00001 : 0.2;
   const homeHref = model.navigationMode === "register" && model.cashierOverviewAvailable !== true ? "/orders/quick-links" : "/";
 
   useEffect(() => {
-    if (mode !== "drawer" || !open) return;
-    setDrawerPresent(true);
-    closeRef.current?.focus();
-  }, [mode, open]);
+    if (mode !== "drawer") return;
+    if (open) {
+      setDrawerPresent(true);
+      closeRef.current?.focus();
+      return;
+    }
+    if (!drawerPresent) return;
+    let active = true;
+    let timer: number | undefined;
+    const finish = () => {
+      if (!active) return;
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      setDrawerPresent(false);
+      onRestoreFocus?.();
+    };
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    else {
+      const animations = surfaceRef.current?.getAnimations?.();
+      if (animations) void Promise.allSettled(animations.map(animation => animation.finished)).then(finish);
+      // Hidden tabs, viewport changes and older browsers may not dispatch a transition completion.
+      timer = window.setTimeout(finish, 250);
+    }
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); };
+  }, [drawerPresent, mode, onRestoreFocus, open]);
 
   useEffect(() => {
     if (mode !== "drawer" || !drawerPresent) return;
@@ -127,11 +144,6 @@ export function PanelSidebar({ model, mode, open = false, onClose, onRestoreFocu
     };
   }, [drawerPresent, mode, onClose]);
 
-  const handleDrawerExitComplete = useCallback(() => {
-    setDrawerPresent(false);
-    onRestoreFocus?.();
-  }, [onRestoreFocus]);
-
   function finishSwipe() {
     if (
       touchStart.current !== null
@@ -149,25 +161,17 @@ export function PanelSidebar({ model, mode, open = false, onClose, onRestoreFocu
   }
 
   if (mode === "drawer") {
-    return (
-      <AnimatePresence onExitComplete={handleDrawerExitComplete}>
-        {open ? (
+    return open || drawerPresent ? (
           <>
-            <motion.button
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: motionDuration }}
+            <button
+              data-closing={!open ? "" : undefined}
               type="button"
               className={styles.drawerBackdrop}
               aria-label="Panel menüsünü kapat"
               onClick={onClose}
             />
-            <motion.aside
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ duration: motionDuration }}
+            <aside
+              data-closing={!open ? "" : undefined}
               ref={surfaceRef}
               id="panel-mobile-drawer"
               className={styles.drawerSurface}
@@ -200,11 +204,9 @@ export function PanelSidebar({ model, mode, open = false, onClose, onRestoreFocu
                 <PanelNavigation mode="drawer" analyticsAvailable={model.analyticsAvailable} navigationMode={model.navigationMode} staffManagementAvailable={model.staffManagementAvailable} cashierOverviewAvailable={model.cashierOverviewAvailable} cashierOrdersAvailable={model.cashierOrdersAvailable} cashierAccountingAvailable={model.cashierAccountingAvailable} accountingCommissionsAvailable={model.accountingCommissionsAvailable} lockedNavigationHrefs={model.lockedNavigationHrefs} />
               </div>
               <SidebarFooter homeHref={homeHref} onBrandClick={onClose} />
-            </motion.aside>
+            </aside>
           </>
-        ) : null}
-      </AnimatePresence>
-    );
+    ) : null;
   }
 
   return (
