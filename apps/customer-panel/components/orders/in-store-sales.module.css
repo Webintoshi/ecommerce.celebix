@@ -351,3 +351,57 @@
 .location select, .field select, .scanField, .segmented, .segmented button,
 .platforms button { border-radius: var(--cp-button-radius); }
 .field input[type="date"] { border-radius: var(--cp-button-radius); }
+
+.mobileHistory, .historyStaffLabel, .cartJump { display: none; }
+.summary[data-empty-cart] > :is(header, .totals, .totalBlock, .paymentMethod, .checkoutFooter),
+.summary[data-empty-cart] > .paymentParts .helper { display: none; }
+.summary[data-empty-cart] > .paymentParts { padding-block: 0; border: 0; }
+.emptyCart { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.emptyCart p { margin: 0; color: var(--register-muted); }
+.results button { min-height: 52px; padding: 8px; gap: 8px; }
+.results :is(b, small), .cartJump strong { font-variant-numeric: tabular-nums; }
+.results .resultSpacer { display: block; flex: 0 0 44px; }
+
+@media (max-width: 760px) {
+  .console { gap: 16px; }
+  .console:has(.summary[data-empty-cart]) { padding-block-end: 16px; }
+  .commandbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+  .registerActions { display: contents; }
+  .commandbar .location { grid-column: 1; grid-row: 1; }
+  .commandbar .location > svg { display: none; }
+  .commandbar .location select { max-width: 100%; font-size: var(--cp-button-small-font-size); }
+  .saleOptions { grid-column: 1 / -1; grid-row: 2; gap: 4px; }
+  .saleOptions .secondary { padding-inline: 6px; font-size: var(--cp-button-small-font-size); }
+  .desktopHistory { display: none; }
+  .mobileHistory { position: relative; display: block; grid-column: 2; grid-row: 1; }
+  .mobileHistory summary { cursor: pointer; list-style: none; font-size: var(--cp-button-small-font-size); padding-inline: 8px; }
+  .mobileHistory summary::-webkit-details-marker { display: none; }
+  .mobileHistory summary:focus-visible { outline: 2px solid var(--cp-control-focus); outline-offset: 2px; }
+  .mobileHistory .secondaryActions {
+    position: absolute; z-index: 5; inset-block-start: calc(100% + 4px); inset-inline-end: 0;
+    width: 212px; grid-template-columns: minmax(0, 1fr); gap: 2px;
+    padding: 6px; border: 1px solid var(--register-border); border-radius: 12px;
+    background: var(--register-surface);
+  }
+  .mobileHistory .secondaryActions button { width: 100%; justify-content: flex-start; gap: 8px; }
+  .mobileHistory .secondaryActions .secondary:nth-child(3),
+  .mobileHistory .secondaryActions .iconButton { width: 100%; padding-inline: var(--cp-button-small-padding-x); }
+  .mobileHistory .secondaryActions .secondary:nth-child(3) > span {
+    position: static; width: auto; height: auto; margin: 0; clip: auto;
+  }
+  .mobileHistory .historyStaffLabel { display: inline; }
+  .mobileHistory .secondaryActions b { margin-inline-start: auto; }
+  .mainColumn { gap: 12px; }
+  .scanCard > label { margin-block-end: 8px; }
+  .hasMobileCart { padding-block-end: 76px; }
+  .hasMobileCart .checkoutFooter { position: static; grid-template-columns: minmax(0,1fr); padding: 12px 0 0; }
+  .hasMobileCart .mobileTotal { display: none; }
+  .cartJump {
+    position: fixed; z-index: 39; inset-inline: 0; inset-block-end: calc(60px + env(safe-area-inset-bottom,0px));
+    display: flex; align-items: center; justify-content: space-between; min-height: 48px; gap: 12px;
+    padding: 8px 16px; border-block-start: 1px solid var(--register-border);
+    background: var(--register-surface); color: var(--register-graphite); text-decoration: none;
+  }
+  .cartJump:focus-visible { outline: 2px solid var(--cp-control-focus); outline-offset: -3px; }
+  .cardHeader h2 { scroll-margin-block-start: 80px; }
+}
