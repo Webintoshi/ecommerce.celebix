@@ -56,6 +56,10 @@
 .sectionHeading h2, .notifications h2 { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--cp-text-primary); font-size: 15px; font-weight: var(--cp-font-weight-heading); line-height: 1.4; letter-spacing: -.015em; }
 .sectionHeading h2 svg, .notifications h2 svg { flex: none; color: var(--cp-text-secondary); }
 .sectionHeading h2 > span { display: inline-grid; min-width: 24px; height: 24px; place-items: center; border-radius: 4px; background: var(--cp-soft); color: var(--cp-text-secondary); font-size: 12px; font-weight: var(--cp-font-weight-helper); }
+.customerNote, .checkoutDetails dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.checkoutDetails { display: grid; gap: 12px; margin: 0; }
+.checkoutDetails dt { margin-bottom: 2px; color: var(--cp-text-secondary); font-size: 12px; }
+.checkoutDetails a { text-decoration: underline; text-underline-offset: 3px; }
 .source { display: inline-flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--cp-text-secondary); font-size: 12px; font-weight: var(--cp-font-weight-helper); overflow-wrap: anywhere; }
 .itemsTable { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
 .itemsTable th { border-bottom: 1px solid var(--cp-border); padding: 12px 0; color: var(--cp-text-secondary); font-size: 12px; font-weight: var(--cp-font-weight-control); text-align: left; }

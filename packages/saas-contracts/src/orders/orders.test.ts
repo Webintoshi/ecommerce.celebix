@@ -135,6 +135,20 @@ function detail(overrides: Record<string, unknown> = {}) {
   };
 }
 
+test("customer checkout notes and florist details stay separate from staff notes", () => {
+  const customerNote = "Kapıda arayın.\nBahçe girişini kullanın.";
+  const floristDelivery = { date: "2026-11-24", start: "13:00", end: "16:00", cardMessage: "İyi ki doğdun!\nSeni seviyoruz." };
+  const value = detail({ customerNote, floristDelivery });
+  const parsed = parseOrderDetail(value);
+  assert.equal(parsed.customerNote, customerNote);
+  assert.deepEqual(parsed.floristDelivery, floristDelivery);
+  assert.deepEqual(parsed.notes, value.notes);
+  assert.equal(Object.isFrozen(parsed.floristDelivery), true);
+  assert.throws(() => parseOrderDetail({ ...value, customerNote: "" }));
+  assert.throws(() => parseOrderDetail({ ...value, customerNote: "Kapıda\u0000arayın." }));
+  assert.throws(() => parseOrderDetail({ ...value, floristDelivery: { ...floristDelivery, end: "12:00" } }));
+});
+
 test("order item images preserve frozen historical money and optional missing-image compatibility", () => {
   const old = detail();
   assert.equal(Object.hasOwn(parseOrderDetail(old).items[0]!, "imageUrl"), false);

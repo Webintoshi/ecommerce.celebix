@@ -43,6 +43,7 @@ export interface GetOrderInput extends OrderAuthorityInput {
   readonly ordersVersion?: 2;
   readonly orderId: string;
   readonly inStoreVersion?: 2;
+  readonly checkoutDetails?: true;
 }
 
 export interface RetryOrderEmailDeliveryInput extends GetOrderInput {

@@ -4,7 +4,7 @@ import { PanelInitialDataGate } from "@/components/panel/PanelInitialDataGate";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogAdminResource, CatalogCategory } from "@celebix/saas-contracts";
-import { Archive, Eye, Plus, Search, SquarePen } from "lucide-react";
+import { Archive, ArrowRight, Eye, Flower2, Plus, Search, SquarePen } from "lucide-react";
 import { PanelEmptyState, PanelPageHeader, PanelPageShell } from "@/components/panel/PanelPageShell";
 import { catalogAdminApi, CatalogAdminApiError } from "@/lib/catalog-admin-ui/client";
 import { catalogOnboardingClient } from "@/lib/catalog-onboarding-ui/client";
@@ -67,6 +67,14 @@ export function CatalogExtrasConsole({ canManage }: { canManage: boolean }) {
   const isEmpty = resolved && !items.length;
 
   return <PanelInitialDataGate pending={(loading&&!resolved)||(!error&&categoryState==='loading')}><PanelPageShell><PanelPageHeader title="Ekstralar" /><h1 className={styles.srOnly}>Ekstralar</h1><section className={`${styles.workspace} ${styles.listWorkspace}`}>
+    <section aria-labelledby="extras-module-heading">
+      <h2 className={styles.moduleHeading} id="extras-module-heading">Sektör modülleri</h2>
+      <Link className={`${styles.typeChoice} ${styles.moduleLink}`} href="/products/extras/cicekci">
+        <Flower2 aria-hidden="true" />
+        <span><strong>Çiçekçi Modülü</strong><small>Teslimat takvimi, saat aralıkları ve kart notu.</small></span>
+        <ArrowRight aria-hidden="true" />
+      </Link>
+    </section>
     {error ? <p className={styles.error} role="alert">{error} <button className={styles.button} type="button" disabled={loading} onClick={() => void load()}>Tekrar dene</button></p> : null}
     {categoryState === "error" && items.some((item) => catalogExtraType(item) === "size_guide") ? <p className={styles.error} role="alert">Kategori adları yüklenemedi. <button className={styles.button} type="button" onClick={() => void loadCategories()}>Tekrar dene</button></p> : null}
     {canManage ? <div className={`${styles.creationEntry} ${isEmpty ? styles.emptyEntry : ""}`}>

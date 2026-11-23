@@ -122,6 +122,32 @@ function single(result: Readonly<{ rows: unknown[]; rowCount?: number | null }>)
   return Object.freeze({ outcome: parsed.outcome, resultPayload: parsed.result_payload });
 }
 
+async function orderCheckoutDetails(
+  client: PostgresClientLike,
+  authority: ValidatedOrderAuthority,
+  orderId: string,
+): Promise<{ customerNote?: unknown; floristDelivery?: unknown }> {
+  const result = await client.query(
+    `SELECT note.outcome AS note_outcome, note.result_payload AS note_payload,
+            florist.outcome AS florist_outcome, florist.result_payload AS florist_payload
+       FROM saas.merchant_storefront_order_note_get(
+         $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::bigint,$7::timestamptz,$8::uuid
+       ) AS note
+       CROSS JOIN saas.merchant_florist_order_get(
+         $1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::bigint,$7::timestamptz,$8::uuid
+       ) AS florist`,
+    [...authorityValues(authority), orderId],
+  );
+  if (result.rowCount !== 1 || result.rows.length !== 1) throw unavailable();
+  const extra = payload(result.rows[0], ["note_outcome", "note_payload", "florist_outcome", "florist_payload"]);
+  if (extra.note_outcome !== "found" && (extra.note_outcome !== "not_found" || extra.note_payload !== null)) throw unavailable();
+  if (extra.florist_outcome !== "found" && (extra.florist_outcome !== "not_found" || extra.florist_payload !== null)) throw unavailable();
+  return {
+    ...(extra.note_outcome === "found" ? { customerNote: payload(extra.note_payload, ["customerNote"]).customerNote } : {}),
+    ...(extra.florist_outcome === "found" ? { floristDelivery: extra.florist_payload } : {}),
+  };
+}
+
 function safeInteger(value: unknown, minimum: number): number {
   if (!Number.isSafeInteger(value) || (value as number) < minimum) throw unavailable();
   return value as number;
@@ -560,7 +586,8 @@ export class PostgresOrderRepository implements OrderRepository {
   }
 
   async getOrder(input: GetOrderInput): Promise<OrderDetail> {
-    const exact = exactOrderInput(input, ["tenantContext", "now", "orderId"], ["inStoreVersion", "ordersVersion"]);
+    const exact = exactOrderInput(input, ["tenantContext", "now", "orderId"], ["inStoreVersion", "ordersVersion", "checkoutDetails"]);
+    if (exact.checkoutDetails !== undefined && exact.checkoutDetails !== true) throw new OrderRepositoryError("invalid_input");
     if (exact.inStoreVersion !== undefined && exact.inStoreVersion !== 2) throw new OrderRepositoryError("invalid_input");
     if (exact.ordersVersion !== undefined && exact.ordersVersion !== 2) throw new OrderRepositoryError("invalid_input");
     const readerV2 = exact.ordersVersion === 2;
@@ -575,7 +602,10 @@ export class PostgresOrderRepository implements OrderRepository {
       const result = readerV2 ? parseOrderDetailV2(value) : safeDetail(value);
       if (result.id !== orderId) throw unavailable();
       const images = await resolveProductThumbnails(client, authorityValues(authority), "orders", result.items.map(({ id }) => ({ key: id, orderId, orderItemId: id })));
-      const projected = { ...result, items: result.items.map((item) => {
+      const checkout = exact.checkoutDetails === true && result.source === "storefront"
+        ? await orderCheckoutDetails(client, authority, orderId)
+        : {};
+      const projected = { ...result, ...checkout, items: result.items.map((item) => {
         const imageUrl = images.get(item.id);
         return { ...item, ...(imageUrl ? { imageUrl } : {}) };
       }) };

@@ -1,3 +1,5 @@
+import type { FloristCheckoutSelection } from "../storefront/florist-checkout.ts";
+
 export const ORDER_STATUSES = Object.freeze([
   "pending", "confirmed", "preparing", "shipped", "delivered", "cancelled", "refunded",
 ] as const);
@@ -116,6 +118,8 @@ export interface OrderDetail extends OrderListItem {
   readonly inStorePaymentMethod?: "card" | "cash" | "bank_transfer" | null;
   readonly archive?: Readonly<{ archived: boolean; changedAt: string }>;
   readonly customerPhone?: string;
+  readonly customerNote?: string;
+  readonly floristDelivery?: FloristCheckoutSelection;
   readonly subtotalCents: number;
   readonly shippingCents: number;
   readonly discountCents: number;

@@ -694,6 +694,9 @@ export { parseMerchantContentDocument, parseSaveMerchantContentRequest, parseMer
 export * from "./content-resource-authoring/index.ts";
 export * from "./catalog-collections/index.ts";
 export {parsePublicCollectionPage} from "./storefront/collections.ts";
+export { parseFloristCheckoutSchedule, parseFloristCheckoutSelection } from "./storefront/florist-checkout.ts";
+export { parseStorefrontCheckoutNote } from "./storefront/checkout-note.ts";
+export type { FloristCheckoutSchedule, FloristCheckoutSelection, FloristDeliverySlot } from "./storefront/florist-checkout.ts";
 export type {PublicCatalogCollection,PublicCollectionPage} from "./storefront/collections.ts";
 
 export { normalizeStarterThemeCompositionV4, parseHomepageSectionStyle, parseBannerMediaReference, parseBannerDestination } from "./storefront/index.ts";

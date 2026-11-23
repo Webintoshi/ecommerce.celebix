@@ -670,6 +670,27 @@ test("order detail resolves item images by its exact store and order without cha
   }
 });
 
+test("opt-in order detail reads checkout data using the authorized store and order", async () => {
+  const original = detail();
+  const customerNote = "Kapıda arayın.";
+  const floristDelivery = { date: "2026-11-24", start: "13:00", end: "16:00", courierNote: "Resepsiyona bırakın." };
+  const client = new FakeClient((sql) => sql.includes("saas.orders_get_with_archive(")
+    ? [{ outcome: "found", result_payload: original }]
+    : sql.includes("saas.merchant_storefront_order_note_get")
+      ? [{ note_outcome: "found", note_payload: { customerNote }, florist_outcome: "found", florist_payload: floristDelivery }]
+      : []);
+  const order = { tenantContext: tenantContext(), now: NOW, orderId: ORDER_ID };
+  const legacy = new FakeClient((sql) => sql.includes("saas.orders_get_with_archive(")
+    ? [{ outcome: "found", result_payload: original }] : []);
+  assert.deepEqual(await repository(new FakePool(legacy)).getOrder(order), original);
+  assert.equal(legacy.calls.some(({ text }) => text.includes("saas.merchant_storefront_order_note_get")), false);
+  assert.deepEqual(await repository(new FakePool(client)).getOrder({ ...order, checkoutDetails: true }), { ...original, customerNote, floristDelivery });
+  assert.deepEqual(functionCall(client, "merchant_storefront_order_note_get").values, [
+    STORE_ID, PRINCIPAL_ID, MEMBERSHIP_ID, PLAN_ID, "merchant_growth", 3, NOW, ORDER_ID,
+  ]);
+  assert.equal(client.calls.filter(({ text }) => text.includes("saas.merchant_florist_order_get")).length, 1);
+});
+
 test("order detail rejects an unrelated item's thumbnail and rolls back the read", async () => {
   const client = new FakeClient((text) => text.includes("saas.orders_get_with_archive(")
     ? [{ outcome: "found", result_payload: detail() }]

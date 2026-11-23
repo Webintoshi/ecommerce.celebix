@@ -562,6 +562,7 @@ const DYNAMIC_TITLES = Object.freeze<readonly Readonly<{
   { pattern: ["products", "brands", "*", "edit"], presentation: presentation("Markayı düzenle") },
   { pattern: ["products", "attributes", "new"], presentation: presentation("Yeni nitelik") },
   { pattern: ["products", "attributes", "*", "edit"], presentation: presentation("Niteliği düzenle") },
+  { pattern: ["products", "extras", "cicekci"], presentation: presentation("Çiçekçi Modülü") },
   { pattern: ["products", "extras", "size-guides", "new"], presentation: presentation("Yeni ölçü rehberi") },
   { pattern: ["products", "extras", "size-guides", "*", "edit"], presentation: presentation("Ölçü rehberi düzenle") },
   { pattern: ["products", "extras", "size-guides", "*", "preview"], presentation: presentation("Ölçü rehberi önizlemesi") },

@@ -1,0 +1,52 @@
+.activation, .window {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.activation label {
+  justify-content: flex-start;
+}
+
+.windows {
+  display: grid;
+  gap: 8px;
+}
+
+.window {
+  align-items: end;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.windowFields {
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.add {
+  justify-self: start;
+}
+
+@media (max-width: 700px) {
+  .activation, .window {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .activation > :last-child, .window > button {
+    align-self: flex-start;
+  }
+
+  .actions {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .windowFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}

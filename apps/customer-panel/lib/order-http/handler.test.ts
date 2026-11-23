@@ -402,6 +402,30 @@ test("authenticated order detail validates the path ID and calls once", async ()
   assert.deepEqual(calls, [{ tenantContext: tenantContext(), now: NOW, orderId: ORDER_ID }]);
 });
 
+test("authenticated order details opt into customer note and scheduled florist delivery", async () => {
+  const checkout = {
+    customerNote: "Kapıda arayın.\nBahçe girişini kullanın.",
+    floristDelivery: { date: "2026-11-24", start: "13:00", end: "16:00" },
+  };
+  const calls: unknown[] = [];
+  const handlers = createOrderHttpHandlers(dependencies(repository({
+    async getOrder(input) {
+      calls.push(input);
+      return { ...detail(), ...(input.checkoutDetails ? checkout : {}) };
+    },
+  })));
+  const path = `${ORDERS}/${ORDER_ID}`;
+  const invalid = await handlers.getOrder(request(path, { headers: { "X-Celebix-Order-Checkout-Details": "2" } }), ORDER_ID);
+  assert.equal(invalid.status, 400);
+  assert.equal(calls.length, 0);
+  const legacy = await handlers.getOrder(request(path), ORDER_ID);
+  assert.deepEqual(await body(legacy), detail());
+  const response = await handlers.getOrder(request(path, { headers: { "X-Celebix-Order-Checkout-Details": "1" } }), ORDER_ID);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await body(response), { ...detail(), ...checkout });
+  assert.deepEqual(calls.at(-1), { tenantContext: tenantContext(), now: NOW, orderId: ORDER_ID, checkoutDetails: true });
+});
+
 test("POS detail exposes persisted method only to explicitly versioned readers", async () => {
   const calls: unknown[] = [];
   for (const inStorePaymentMethod of ["card", "cash", null] as const) {

@@ -103,11 +103,12 @@ function repositoryError(value: unknown): Response {
   } catch { return error("unavailable", 503); }
 }
 
-function privateAuthorityPresent(request: Request, allowInStoreVersion = false, allowOrdersVersion = false): boolean {
+function privateAuthorityPresent(request: Request, allowInStoreVersion: boolean, allowOrdersVersion: boolean, allowCheckoutDetails: boolean): boolean {
   try {
     for (const [name] of request.headers) {
       if (allowInStoreVersion && name === "x-celebix-in-store-version") continue;
       if (allowOrdersVersion && name === "x-celebix-orders-version") continue;
+      if (allowCheckoutDetails && name === "x-celebix-order-checkout-details") continue;
       if (
         name === "authorization" || name.startsWith("x-celebix") ||
         [
@@ -136,6 +137,7 @@ async function authorize<R extends Pick<ServerOrdersRuntime, "access">>(
   expectation: OrderRequestExpectation,
   allowInStoreVersion = false,
   allowOrdersVersion = false,
+  allowCheckoutDetails = false,
 ): Promise<Response | AuthorizedRequest<R>> {
   let runtime: R | null;
   try { runtime = await dependencies.resolveRuntime(); }
@@ -148,7 +150,7 @@ async function authorize<R extends Pick<ServerOrdersRuntime, "access">>(
   } catch { return error("unavailable", 503); }
   const denied = authorityFailure(decision, expectation.method);
   if (denied) return denied;
-  if (privateAuthorityPresent(request, allowInStoreVersion, allowOrdersVersion)) return error("invalid_input", 400);
+  if (privateAuthorityPresent(request, allowInStoreVersion, allowOrdersVersion, allowCheckoutDetails)) return error("invalid_input", 400);
   let cookie;
   try { cookie = readOrderPanelSessionCookie(request); }
   catch { return error("unauthenticated", 401); }
@@ -500,10 +502,12 @@ export function createOrderHttpHandlers(dependencies: Dependencies) {
       if (isResponse(orderId)) return orderId;
       const authorized = await authorize(dependencies, request, {
         method: "GET", pathname: `${ORDERS_PATH}/${orderId}`, query: "forbidden",
-      }, true, true);
+      }, true, true, true);
       if (isResponse(authorized)) return authorized;
       const inStoreVersion = request.headers.get("x-celebix-in-store-version");
       if (inStoreVersion !== null && inStoreVersion !== "1" && inStoreVersion !== "2") return error("invalid_input", 400);
+      const checkoutDetails = request.headers.get("x-celebix-order-checkout-details");
+      if (checkoutDetails !== null && checkoutDetails !== "1") return error("invalid_input", 400);
       return execute(
         () => authorized.runtime.orders.getOrder({
           tenantContext: authorized.tenantContext,
@@ -511,6 +515,7 @@ export function createOrderHttpHandlers(dependencies: Dependencies) {
           orderId,
           ...(inStoreVersion === "2" ? { inStoreVersion: 2 as const } : {}),
           ...(version===2?{ordersVersion:2 as const}:{}),
+          ...(checkoutDetails === "1" ? { checkoutDetails: true as const } : {}),
         }),
         (value) => {
           if(version===2) return parseOrderDetailV2(value);

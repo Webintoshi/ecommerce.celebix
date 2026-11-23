@@ -37,6 +37,8 @@ import {
   type OrderStatus,
   type OrderTracking,
 } from "./types.ts";
+import { parseStorefrontCheckoutNote } from "../storefront/checkout-note.ts";
+import { parseFloristCheckoutSelection } from "../storefront/florist-checkout.ts";
 import { parseOrderDeliveryId, parseOrderEventId } from "./record-identity.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -93,6 +95,11 @@ function string(value: unknown, minimum: number, maximum: number, pattern?: RegE
     (pattern !== undefined && !pattern.test(value))
   ) invalid();
   return value;
+}
+
+function checkoutCustomerNote(value: unknown): string {
+  try { return parseStorefrontCheckoutNote(value); }
+  catch { return invalid(); }
 }
 
 function uuid(value: unknown): string {
@@ -347,7 +354,7 @@ export function parseOrderDetail(value: unknown): Readonly<OrderDetail> {
     "id", "orderNumber", "source", "customerName", "customerEmail", "currency", "totalCents", "status",
     "paymentStatus", "itemCount", "createdAt", "updatedAt", "version", "subtotalCents", "shippingCents",
     "discountCents", "shippingAddress", "items", "events", "notes",
-  ], ["customerPhone", "tracking", "archive", "inStorePaymentMethod"]);
+  ], ["customerPhone", "tracking", "archive", "inStorePaymentMethod", "customerNote", "floristDelivery"]);
   const list = parseOrderListItem({
     id: parsed.id,
     orderNumber: parsed.orderNumber,
@@ -374,8 +381,13 @@ export function parseOrderDetail(value: unknown): Readonly<OrderDetail> {
   const archive = Object.hasOwn(parsed, "archive") ? exact(parsed.archive, ["archived", "changedAt"]) : undefined;
   const hasInStorePaymentMethod = Object.hasOwn(parsed, "inStorePaymentMethod");
   if (hasInStorePaymentMethod && (list.source !== "in_store" || (parsed.inStorePaymentMethod !== "card" && parsed.inStorePaymentMethod !== "cash" && parsed.inStorePaymentMethod !== "bank_transfer" && parsed.inStorePaymentMethod !== null))) invalid();
+  const hasCustomerNote = Object.hasOwn(parsed, "customerNote");
+  const hasFloristDelivery = Object.hasOwn(parsed, "floristDelivery");
+  if ((hasCustomerNote || hasFloristDelivery) && list.source !== "storefront") invalid();
   return freeze({
     ...list,
+    ...(hasCustomerNote ? { customerNote: checkoutCustomerNote(parsed.customerNote) } : {}),
+    ...(hasFloristDelivery ? { floristDelivery: parseFloristCheckoutSelection(parsed.floristDelivery) } : {}),
     ...(hasInStorePaymentMethod ? { inStorePaymentMethod: parsed.inStorePaymentMethod as "card" | "cash" | "bank_transfer" | null } : {}),
     ...(archive === undefined ? {} : { archive: { archived: boolean(archive.archived), changedAt: timestamp(archive.changedAt) } }),
     ...(Object.hasOwn(parsed, "customerPhone") ? { customerPhone: string(parsed.customerPhone, 3, 32) } : {}),

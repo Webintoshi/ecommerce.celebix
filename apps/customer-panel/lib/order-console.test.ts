@@ -1259,6 +1259,31 @@ test("notification failure leaves a valid order detail visible", async () => {
   assert.doesNotMatch(html, /isolated_notification_failure|Sipariş yüklenemedi/);
 });
 
+test("order detail shows shopper, card and courier notes separately", async () => {
+  const Presentation = await compilePresentation("components/orders/OrderDetailConsole.tsx", "OrderDetailPresentation");
+  const html = renderToStaticMarkup(createElement(Presentation, {
+    detail: {
+      ...detail,
+      customerNote: "Kapıda arayın.\nBahçe girişini kullanın.",
+      floristDelivery: {
+        date: "2026-11-24", start: "13:00", end: "16:00",
+        recipientPhone: "+905551112233", cardMessage: "İyi ki doğdun!", hideSender: true,
+        courierNote: "Resepsiyona bırakın.",
+      },
+    },
+    state: "loaded", error: "", notice: "", busy: "",
+    capabilities: { fulfill: false, manage: false, payment: false, shipping: false, note: false },
+  }));
+  assert.match(html, /Müşterinin sipariş notu/);
+  assert.match(html, /Kapıda arayın\.\nBahçe girişini kullanın\./u);
+  assert.match(html, /Dahili notlar/);
+  assert.match(html, /24 Kasım 2026 Salı(?:<\/time>)?, 13:00–16:00/);
+  assert.match(html, /Hediye kartı mesajı/);
+  assert.match(html, /Gönderen gizli/);
+  assert.match(html, /Kurye notu/);
+  assert.match(html, /href="tel:\+905551112233"/);
+});
+
 test("order detail shows quiet Turkish notification history and retries only failed deliveries", async () => {
   const Presentation = await compilePresentation("components/orders/OrderDetailConsole.tsx", "OrderDetailPresentation");
   const html = renderToStaticMarkup(createElement(Presentation, {

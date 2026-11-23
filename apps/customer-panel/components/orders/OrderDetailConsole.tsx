@@ -2,9 +2,10 @@
 import { PanelInitialDataGate } from "@/components/panel/PanelInitialDataGate";
 
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowLeft, Barcode, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleDot, CreditCard, ExternalLink, History, Info, Mail, MapPin, MoreHorizontal, Pencil, Phone, Printer, RefreshCw, Send, StickyNote, Store, Trash2, Truck, UserRound } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Barcode, Bell, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleDot, CreditCard, ExternalLink, History, Info, Mail, MapPin, MoreHorizontal, Pencil, Phone, Printer, RefreshCw, Send, StickyNote, Store, Trash2, Truck, UserRound } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
+  type FloristCheckoutSelection,
   type OrderAddress,
   type OrderDetail,
   type OrderEmailDeliveryStatus,
@@ -27,6 +28,27 @@ import { ProductThumbnail } from "@/components/shared/ProductThumbnail";
 import styles from "./order-detail.module.css";
 
 const LazyOrderEditDrawer = lazy(() => import("./OrderEditDrawer").then(module => ({default:module.OrderEditDrawer})));
+const floristDateFormatter = new Intl.DateTimeFormat("tr-TR", { dateStyle: "full", timeZone: "UTC" });
+
+function FloristOrderDetails({ delivery }: { delivery: FloristCheckoutSelection }) {
+  return (
+    <section className={styles.section} aria-labelledby="florist-delivery-title">
+      <header className={styles.sectionHeading}>
+        <h2 id="florist-delivery-title"><CalendarDays size={16} aria-hidden="true" />Çiçek teslimatı</h2>
+      </header>
+      <dl className={styles.checkoutDetails}>
+        <div>
+          <dt>Teslimat aralığı</dt>
+          <dd><time dateTime={delivery.date}>{floristDateFormatter.format(new Date(`${delivery.date}T00:00:00Z`))}</time>, {delivery.start}–{delivery.end}</dd>
+        </div>
+        {delivery.recipientPhone ? <div><dt>Alıcı telefonu</dt><dd><a href={`tel:${delivery.recipientPhone}`}>{delivery.recipientPhone}</a></dd></div> : null}
+        {delivery.cardMessage ? <div><dt>Hediye kartı mesajı</dt><dd>{delivery.cardMessage}</dd></div> : null}
+        {delivery.hideSender || delivery.cardSignature ? <div><dt>Kart imzası</dt><dd>{delivery.hideSender ? "Gönderen gizli" : delivery.cardSignature}</dd></div> : null}
+        {delivery.courierNote ? <div><dt>Kurye notu</dt><dd>{delivery.courierNote}</dd></div> : null}
+      </dl>
+    </section>
+  );
+}
 
 export interface OrderUiCapabilities {
   readonly delete?: boolean;
@@ -384,7 +406,11 @@ export function OrderDetailPresentation(props: OrderDetailPresentationProps) {
           {order.tracking ? <div className={styles.tracking}><strong>{order.tracking.carrier}</strong><span><Barcode size={16} aria-hidden="true" />{order.tracking.trackingNumber}</span>{order.tracking.shippedAt ? <time dateTime={order.tracking.shippedAt}>{date(order.tracking.shippedAt)}</time> : null}{trackingUrl ? <a href={trackingUrl} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden="true" />Takip bağlantısı</a> : null}</div> : null}
           {order.shippingAddress ? (props.capabilities.providerShipping ?? props.capabilities.shipping) ? <OrderShipmentConsole key={order.id} orderId={order.id} orderVersion={order.version} /> : !order.tracking ? <p className={styles.muted}>Takip kaydı yok.</p> : null : <p className={styles.muted}>Teslimat adresi yok.</p>}
         </section> : null}
-        <section className={styles.section} aria-labelledby="notes-title"><header className={styles.sectionHeading}><h2 id="notes-title"><StickyNote size={16} aria-hidden="true" />Notlar</h2></header>
+        {order.customerNote ? <section className={styles.section} aria-labelledby="customer-note-title">
+          <header className={styles.sectionHeading}><h2 id="customer-note-title"><StickyNote size={16} aria-hidden="true" />Müşterinin sipariş notu</h2></header>
+          <p className={styles.customerNote}>{order.customerNote}</p>
+        </section> : null}
+        <section className={styles.section} aria-labelledby="notes-title"><header className={styles.sectionHeading}><h2 id="notes-title"><StickyNote size={16} aria-hidden="true" />Dahili notlar</h2></header>
           <div className={styles.notes}>{order.notes.map(note => <article key={note.id}><div><p>{note.body}</p><time dateTime={note.createdAt}>{date(note.createdAt)}</time></div>{props.capabilities.note ? <button className={styles.iconButton} type="button" aria-label="Notu arşivle" disabled={modalBusy} onClick={() => { setNoteId(note.id); openDialog("note"); }}><Archive size={16} aria-hidden="true" /></button> : null}</article>)}</div>
           {props.capabilities.note ? <form className={styles.noteForm} onSubmit={props.onNoteSubmit}><label><span className="sr-only">Yeni dahili not</span><textarea name="body" required maxLength={2000} placeholder="Dahili not ekle…" rows={2} /></label><button className={styles.secondaryButton} type="submit" disabled={modalBusy} aria-label="Not ekle"><Send size={18} aria-hidden="true" /></button></form> : order.notes.length === 0 ? <p className={styles.muted}>Not yok.</p> : null}
         </section>
@@ -394,6 +420,7 @@ export function OrderDetailPresentation(props: OrderDetailPresentationProps) {
         })}</ol> : <p className={styles.muted}>Geçmiş kaydı yok.</p>}</section>
       </div>
       <aside className={styles.rail} aria-label="Müşteri ve teslimat">
+        {order.floristDelivery ? <FloristOrderDetails delivery={order.floristDelivery} /> : null}
         <section className={styles.section} aria-labelledby="customer-title"><header className={styles.sectionHeading}><h2 id="customer-title"><UserRound size={16} aria-hidden="true" />Müşteri</h2></header><div className={styles.customerIdentity}><span aria-hidden="true">{customer.name ? customer.name.split(/\s+/).map(part => part[0]).slice(0, 2).join("") : <UserRound size={16} />}</span><strong>{customer.name ?? "Mağaza müşterisi"}</strong></div>{customer.email ? <a className={styles.contact} href={`mailto:${customer.email}`}><Mail size={16} aria-hidden="true" /><span>{customer.email}</span></a> : <p className={styles.muted}>E-posta belirtilmemiş.</p>}{customer.phone ? <a className={styles.contact} href={`tel:${customer.phone}`}><Phone size={16} aria-hidden="true" /><span>{customer.phone}</span></a> : null}</section>
         {hasShipping ? <section className={styles.section} aria-labelledby="address-title"><header className={styles.sectionHeading}><h2 id="address-title"><MapPin size={16} aria-hidden="true" />Teslimat adresi</h2>{props.capabilities.shipping ? <button className={styles.iconButton} type="button" disabled={modalBusy} onClick={() => openDialog("shipping")} aria-label="Teslimat adresini düzenle"><Pencil size={16} aria-hidden="true" /></button> : null}</header>{order.shippingAddress ? <address><strong>{order.shippingAddress.recipientName}</strong><br />{order.shippingAddress.line1}{order.shippingAddress.line2 ? <><br />{order.shippingAddress.line2}</> : null}<br />{[order.shippingAddress.district, order.shippingAddress.city, order.shippingAddress.postalCode].filter(Boolean).join(" / ")}<br />{order.shippingAddress.country === "TR" ? "Türkiye" : order.shippingAddress.country}</address> : <p className={styles.muted}>Adres belirtilmemiş.</p>}</section> : null}
         {notifications.length ? <section className={styles.section}><details className={styles.notifications}><summary><h2><Bell size={16} aria-hidden="true" />Bildirimler</h2><span>{notifications.length}<ChevronDown size={14} aria-hidden="true" /></span></summary><div>{notifications.map(notification => <article key={notification.id}><div><strong>{EMAIL_EVENT_LABELS[notification.eventType]}</strong><span>{notification.recipientMask}</span><time dateTime={notification.occurredAt}>{date(notification.occurredAt)}</time></div><div><span className={styles.notificationStatus} data-state={notification.status}>{EMAIL_STATUS_LABELS[notification.status]}</span>{notification.canRetry && props.onNotificationRetry ? <button className={styles.quietButton} type="button" disabled={Boolean(props.notificationBusy)} onClick={() => props.onNotificationRetry?.(notification.id)}>{props.notificationBusy === notification.id ? "Gönderiliyor…" : "Tekrar dene"}</button> : null}</div></article>)}</div></details></section> : null}

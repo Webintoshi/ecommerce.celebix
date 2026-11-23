@@ -519,7 +519,7 @@ export function createOrderApiClient(options?: Readonly<{ fetch?: Fetch; randomU
 
     async getOrder(orderId: string): Promise<Readonly<OrderDetail>> {
       const order = local(() => id(orderId));
-      const body = await request(`/api/orders/${order}`, { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "X-Celebix-In-Store-Version": "2", ...(readerV2?{"X-Celebix-Orders-Version":"2"}:{}) } });
+      const body = await request(`/api/orders/${order}`, { method: "GET", credentials: "same-origin", cache: "no-store", headers: { "X-Celebix-In-Store-Version": "2", "X-Celebix-Order-Checkout-Details": "1", ...(readerV2?{"X-Celebix-Orders-Version":"2"}:{}) } });
       return safeParse(() => readerV2?parseOrderDetailV2(body):parseOrderDetail(body));
     },
 

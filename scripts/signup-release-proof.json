@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "7b153192d298f01ee8ae0f3bb6135f5c78fb0130e2c25f5c1a3c9e4795fa1716",
+  "inputDigest": "b52f1d56c140d8f946bd3361e7cfd80d76e4376fea46d1628f951705cdd3d4c3",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -2968,6 +2968,14 @@
       "sha256": "56381608d5ea9b691882a3731efd5a36d43cb4d41bc4f8419c1102b5ff42250a"
     },
     {
+      "path": "apps/owner/scripts/sql/saas/202611230601_florist_checkout.up.sql",
+      "sha256": "e14169b48a9fe4f12ec55fa15b347bb323623c2e3acba77e7078fb3ee4da437e"
+    },
+    {
+      "path": "apps/owner/scripts/sql/saas/202611230602_storefront_customer_order_note.up.sql",
+      "sha256": "04a90cd51d85c22aadfcbe1e88250e11faf82d919ce5f138903a252c89e34128"
+    },
+    {
       "path": "apps/owner/scripts/sql/saas/akbank-hosted-pos275-manifest.json",
       "sha256": "a502d3ff1ec154e445bfa2c045b422f33318be427791a95d44a40a12f1757daa"
     },
@@ -4021,7 +4029,7 @@
     },
     {
       "path": "packages/saas-contracts/src/index.ts",
-      "sha256": "258b6b0d3ec578132044560dc4bbec90f43124d0b721962598908182c49bec6f"
+      "sha256": "17e8fe34308d24b482f74ea942d40f569c953ad413a4102b0c9be320ae174bac"
     },
     {
       "path": "packages/saas-contracts/src/inventory/index.ts",
@@ -4129,11 +4137,11 @@
     },
     {
       "path": "packages/saas-contracts/src/orders/types.ts",
-      "sha256": "079b04c5aab055fabb1062790aa963032f907a0deda473822fc6aa5b12a6603d"
+      "sha256": "fea9671ecd6329c9bba78dcd2a46e5f127b9b95c4cbf14ee4dbbd8787177abaa"
     },
     {
       "path": "packages/saas-contracts/src/orders/validation.ts",
-      "sha256": "95454f4927a0b0290d782c00c4cd0b93ab2e4c9ba4659cc60bf03337a7e0f977"
+      "sha256": "f183440b0bdaa2dc9e0812b98b77decd5ccc52d5105739ac536ce538df893444"
     },
     {
       "path": "packages/saas-contracts/src/payment-providers/built-in-methods.ts",
@@ -4316,12 +4324,20 @@
       "sha256": "bd0bbd4e57c9e6191f574664acb26dce5d95d6789b95aec6a1aad3dca7c0abb4"
     },
     {
+      "path": "packages/saas-contracts/src/storefront/checkout-note.ts",
+      "sha256": "8382530f0185edcb27b6520faa200cf8cd721b3d450344ccb6f2f45e1ef9f9a0"
+    },
+    {
       "path": "packages/saas-contracts/src/storefront/collections.ts",
       "sha256": "e3c517b48c1a98a4db97993919eb8ba6df554d3d040c7d010d18153ab13710c5"
     },
     {
       "path": "packages/saas-contracts/src/storefront/commerce.ts",
       "sha256": "f810622bbbe168a619ee06cb61ec5a603173247a9162b2f8642367dc29d209a4"
+    },
+    {
+      "path": "packages/saas-contracts/src/storefront/florist-checkout.ts",
+      "sha256": "a96dfca42c1634c90cc44b240ca3b122a5b2b3daa2bf08583e610fca17e2df76"
     },
     {
       "path": "packages/saas-contracts/src/storefront/index.ts",
@@ -5117,11 +5133,11 @@
     },
     {
       "path": "packages/saas-data/src/orders/repository.ts",
-      "sha256": "65913bcac5a1dd06f2e1baeeca85c41d67a2ed150a3fd92a087ad0f65f76caaa"
+      "sha256": "68a608570d69e80bf9c2ceea4286298cb4a0cb70c47886da49a51d27bde8dc9e"
     },
     {
       "path": "packages/saas-data/src/orders/types.ts",
-      "sha256": "df31dcb9cdc3d25e4173aa55f1e5e27567bbb0728a4be5518dadd8a6140212ed"
+      "sha256": "975e4567c389deab8c9f4a9cc5e75e83068f441e4f0956e258edcac02060bf42"
     },
     {
       "path": "packages/saas-data/src/orders/validation.ts",
