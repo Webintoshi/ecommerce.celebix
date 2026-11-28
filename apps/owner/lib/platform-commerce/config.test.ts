@@ -18,3 +18,10 @@ test('credential rotation changes the server fingerprint without changing tenant
  assert.match(first.credentialFingerprint,/^[a-f0-9]{64}$/);assert.notEqual(first.credentialFingerprint,second.credentialFingerprint);
  assert.notDeepEqual(first.bridgeKey,first.dataKey);
 });
+
+test('only the explicit owner setting enables installments for new package attempts', () => {
+ assert.equal(readPlatformCommerceConfig(env)?.enablePackageInstallments, false);
+ const enabled = readPlatformCommerceConfig({...env, CELEBIX_PLATFORM_IYZICO_PACKAGE_INSTALLMENTS:'true'});
+ assert.equal(enabled?.enablePackageInstallments, true);
+ assert.equal(enabled?.credentialFingerprint, readPlatformCommerceConfig(env)?.credentialFingerprint);
+});

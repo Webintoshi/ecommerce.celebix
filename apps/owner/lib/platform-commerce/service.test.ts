@@ -59,12 +59,50 @@ test('an unverified callback never settles a purchase or selects a latest order'
 
 test('signed approval is bound to the exact order, attempt and gross amount before native fulfillment',async()=>{
  const commands:any[]=[];
- const service=createPlatformCommerceService(config(async(action:any,args:any)=>{commands.push({action,args});return {outcome:action==='finish'?'fulfilled':'found',result_payload:{order:{...order,status:action==='finish'?'fulfilled':'processing'},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
+ const service=createPlatformCommerceService(config(async(action:any,args:any)=>{commands.push({action,args});return {outcome:action==='finish'?'fulfilled':'found',result_payload:{order:{...order,status:action==='finish'?'fulfilled':'processing'},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,paidPriceCents:118800,installmentCount:1,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
  assert.deepEqual(await service.execute('callback',{attemptId:ATTEMPT,token:TOKEN}),{orderId:ORDER,state:'approved'});
  const proof=commands[1].args;
  assert.equal(proof.orderId,ORDER);assert.equal(proof.attemptId,ATTEMPT);assert.equal(proof.tokenDigest,commerceDigest(TOKEN));
  assert.equal(proof.priceCents,118800);assert.equal(proof.paidPriceCents,118800);assert.equal(proof.currency,'TRY');assert.equal(proof.fraudStatus,1);
  assert.deepEqual(proof.itemTransactions,[{itemId:ORDER,transactionId:'987654',priceCents:118800,paidPriceCents:118800}]);
+});
+
+test('only a package attempt authorized at creation opens installments', async () => {
+ const packageOrder = {...order, kind:'package', offerId:'growth', term:'monthly'};
+ for (const [selected, allowed] of [[packageOrder, true], [order, false], [{...order, kind:'toshi_credit'}, false]] as const) {
+  let authorized = false;
+  const service = createPlatformCommerceService({
+   ...config(async (action: string, args: Record<string, unknown>) => {
+    if (action === 'begin') assert.equal(args.allowInstallments, true);
+    return {outcome: action === 'begin' ? 'initialization_claimed' : 'initialized', result_payload: {order: selected, attempt: {...attempt(), allowInstallments: allowed}}};
+   }, {initialize: async (input: Record<string, unknown>) => {
+    authorized = input.allowInstallments === true;
+    return {status:'ready', ...provider};
+   }}),
+   enablePackageInstallments:true,
+  });
+  assert.equal((await service.execute('start', start)).status, 'ready');
+  assert.equal(authorized, allowed);
+ }
+});
+
+test('package callbacks settle the verified charged amount even after installments are switched off', async () => {
+ const packageOrder = {...order, kind:'package', offerId:'growth', term:'monthly'};
+ const commands: Record<string, unknown>[] = [];
+ const service = createPlatformCommerceService(config(async (action: string, args: Record<string, unknown>) => {
+  if (action === 'finish') commands.push(args);
+  return {outcome: action === 'finish' ? 'fulfilled' : 'found', result_payload: {
+   order: {...packageOrder, status: action === 'finish' ? 'fulfilled' : 'processing'}, attempt: {...ready(), allowInstallments: true}
+  }};
+ }, {retrieve: async (input: Record<string, unknown>) => {
+  assert.equal(input.allowInstallments, true);
+  return {status:'payment', paymentStatus:'approved', paymentId:'1267890', token:TOKEN, paidPriceCents:126400, installmentCount:3,
+   itemTransactions:[{itemId:ORDER, paymentTransactionId:'987654', priceCents:118800, paidPriceCents:126400}]};
+ }}));
+ assert.deepEqual(await service.execute('callback', {attemptId:ATTEMPT, token:TOKEN}), {orderId:ORDER, state:'approved'});
+ assert.equal(commands[0]?.priceCents, 118800);
+ assert.equal(commands[0]?.paidPriceCents, 126400);
+ assert.equal(commands[0]?.installmentCount, 3);
 });
 
 test('read returns only the public order and never the encrypted buyer, bank token or credential fingerprint',async()=>{
@@ -82,7 +120,7 @@ test('rotated credentials and altered ciphertext cannot resume or settle a prior
 
 test('a verified callback recovers an ambiguous initialization without another initialize',async()=>{
  const commands:any[]=[];
- const service=createPlatformCommerceService(config(async(action:any,args:any)=>{commands.push({action,args});return{outcome:action==='finish'?'pending':'found',result_payload:{order,attempt:attempt('unknown')}};},{initialize:async()=>{throw Error('must not initialize');},retrieve:async()=>({status:'payment',paymentStatus:'pending',paymentId:'1267890',token:TOKEN,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
+ const service=createPlatformCommerceService(config(async(action:any,args:any)=>{commands.push({action,args});return{outcome:action==='finish'?'pending':'found',result_payload:{order,attempt:attempt('unknown')}};},{initialize:async()=>{throw Error('must not initialize');},retrieve:async()=>({status:'payment',paymentStatus:'pending',paymentId:'1267890',token:TOKEN,paidPriceCents:118800,installmentCount:1,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
  assert.deepEqual(await service.execute('callback',{attemptId:ATTEMPT,token:TOKEN}),{orderId:ORDER,state:'pending'});
  assert.equal(typeof commands[1].args.sealedProvider,'string');
  assert.equal(commands[1].args.sealedProvider.includes(TOKEN),false);
@@ -97,14 +135,14 @@ test('a lost start response can resume the same ready payment from a scoped read
 
 for (const status of ['failed','fulfilled'] as const) test(`a late callback for a different pending attempt is reconciled when the order is ${status}`,async()=>{
  const commands:string[]=[];
- const service=createPlatformCommerceService(config(async(action:any)=>{commands.push(action);return{outcome:action==='finish'?'paid_review':'found',result_payload:{order:{...order,status:action==='finish'?'paid_review':status},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
+ const service=createPlatformCommerceService(config(async(action:any)=>{commands.push(action);return{outcome:action==='finish'?'paid_review':'found',result_payload:{order:{...order,status:action==='finish'?'paid_review':status},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,paidPriceCents:118800,installmentCount:1,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}));
  assert.deepEqual(await service.execute('callback',{attemptId:ATTEMPT,token:TOKEN}),{orderId:ORDER,state:'review'});
  assert.deepEqual(commands,['lookup','finish']);
 });
 
 test('a valid webhook only acknowledges a bank-verified result and native settlement',async()=>{
  const calls:string[]=[];
- const service=createPlatformCommerceService({...config(async(action:any)=>{calls.push(action);return{outcome:action==='finish'?'fulfilled':'found',result_payload:{order:{...order,status:action==='finish'?'fulfilled':'processing'},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}),verifyWebhook:()=>({attemptId:ATTEMPT,token:TOKEN})});
+ const service=createPlatformCommerceService({...config(async(action:any)=>{calls.push(action);return{outcome:action==='finish'?'fulfilled':'found',result_payload:{order:{...order,status:action==='finish'?'fulfilled':'processing'},attempt:ready()}};},{initialize:async()=>{throw Error();},retrieve:async()=>({status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,paidPriceCents:118800,installmentCount:1,itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:118800,paidPriceCents:118800}]})}),verifyWebhook:()=>({attemptId:ATTEMPT,token:TOKEN})});
  assert.deepEqual(await service.execute('webhook',{body:'{}',signature:'a'.repeat(64)}),{ok:true});
  assert.deepEqual(calls,['lookup','finish']);
 });

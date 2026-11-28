@@ -14,6 +14,7 @@ const RETRIEVE_PATH = "/payment/iyzipos/checkoutform/auth/ecom/detail";
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 const TOKEN = /^[A-Za-z0-9_-]{36,256}$/;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const INSTALLMENTS = [1, 2, 3, 6, 9, 12] as const;
 const UNKNOWN = Object.freeze({ status: "unknown", code: "provider_unavailable" } as const);
 const INVALID = Object.freeze({ status: "failed", code: "invalid_request" } as const);
 const REJECTED = Object.freeze({ status: "failed", code: "provider_rejected" } as const);
@@ -49,6 +50,7 @@ export type PlatformIyzicoInitializeInput = Readonly<{
   buyer: PlatformIyzicoBuyer;
   ip: string;
   callbackUrl: string;
+  allowInstallments?: boolean;
 }>;
 
 export type PlatformIyzicoRetrieveInput = Readonly<{
@@ -56,6 +58,7 @@ export type PlatformIyzicoRetrieveInput = Readonly<{
   orderId: string;
   totalCents: number;
   token: string;
+  allowInstallments?: boolean;
 }>;
 
 export type PlatformIyzicoFailure = typeof UNKNOWN | typeof INVALID | typeof REJECTED;
@@ -76,6 +79,8 @@ export type PlatformIyzicoPayment = PlatformIyzicoFailure | Readonly<{
   paymentStatus: "approved" | "pending";
   paymentId: string;
   token: string;
+  paidPriceCents: number;
+  installmentCount: number;
   itemTransactions: readonly PlatformIyzicoItemTransaction[];
 }>;
 export type PlatformIyzicoGateway = Readonly<{
@@ -272,7 +277,7 @@ export function createPlatformIyzicoGateway(config: PlatformIyzicoConfig, fetche
           price: amount(totalCents), paidPrice: amount(totalCents), currency: "TRY", paymentGroup: "PRODUCT",
           callbackUrl: callback.toString(), buyer: selectedBuyer, billingAddress: address,
           basketItems: [{ id: input.orderId, name: text(input.description, 200), price: amount(totalCents), category1: "Software", itemType: "VIRTUAL" }],
-          enabledInstallments: [1],
+          enabledInstallments: input.allowInstallments === true ? INSTALLMENTS : [1],
         };
       } catch { return INVALID; }
       const startedAt = Date.now();
@@ -299,9 +304,14 @@ export function createPlatformIyzicoGateway(config: PlatformIyzicoConfig, fetche
       if (!response || response.httpStatus !== 200) return UNKNOWN;
       try {
         const raw = response.body;
+        const paidPriceCents = cents(raw.paidPrice);
+        const installmentCount = raw.installment === undefined ? 1 : raw.installment;
         if (raw.status !== "success" || raw.conversationId !== input.attemptId || raw.basketId !== input.orderId
           || raw.currency !== "TRY" || raw.token !== input.token
-          || cents(raw.price) !== input.totalCents || cents(raw.paidPrice) !== input.totalCents) return UNKNOWN;
+          || cents(raw.price) !== input.totalCents || paidPriceCents < input.totalCents
+          || typeof installmentCount !== "number" || !INSTALLMENTS.some(count => count === installmentCount)
+          || (installmentCount !== 1 && input.allowInstallments !== true)
+          || (paidPriceCents !== input.totalCents && installmentCount === 1)) return UNKNOWN;
         const paymentId = identifier(raw.paymentId);
         if (!verifyIyzicoRetrieveResponseSignature({ credential, conversationId: input.attemptId,
           basketId: input.orderId, token: input.token, currency: "TRY", paymentId,
@@ -312,15 +322,15 @@ export function createPlatformIyzicoGateway(config: PlatformIyzicoConfig, fetche
           || (raw.fraudStatus !== -1 && raw.paymentStatus !== "SUCCESS")) return UNKNOWN;
         if (!Array.isArray(raw.itemTransactions) || raw.itemTransactions.length !== 1) return UNKNOWN;
         const item = object(raw.itemTransactions[0]);
-        if (item.itemId !== input.orderId || cents(item.price) !== input.totalCents || cents(item.paidPrice) !== input.totalCents
+        if (item.itemId !== input.orderId || cents(item.price) !== input.totalCents || cents(item.paidPrice) !== paidPriceCents
           || (raw.fraudStatus === 1 && item.transactionStatus !== 1 && item.transactionStatus !== 2)
           || (raw.fraudStatus === 0 && item.transactionStatus !== 0)
           || (raw.fraudStatus === -1 && item.transactionStatus !== -1)) return UNKNOWN;
         const paymentTransactionId = identifier(item.paymentTransactionId);
         if (raw.fraudStatus === -1) return REJECTED;
         return Object.freeze({ status: "payment", paymentStatus: raw.fraudStatus === 1 ? "approved" : "pending",
-          paymentId, token: input.token,
-          itemTransactions: Object.freeze([Object.freeze({ itemId: input.orderId, paymentTransactionId, priceCents: input.totalCents, paidPriceCents: input.totalCents })]),
+          paymentId, token: input.token, paidPriceCents, installmentCount,
+          itemTransactions: Object.freeze([Object.freeze({ itemId: input.orderId, paymentTransactionId, priceCents: input.totalCents, paidPriceCents })]),
         });
       } catch { return UNKNOWN; }
     },

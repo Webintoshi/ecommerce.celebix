@@ -134,6 +134,18 @@ test("live mode derives the production host and accepts only its checkout origin
   assert.equal((await wrong.initialize(INIT)).status, "unknown");
 });
 
+test("an installment-enabled checkout lets iyzico price the supported plans from the unchanged base amount", async () => {
+  const gateway = createPlatformIyzicoGateway(CONFIG, async (_url, options) => {
+    const body = JSON.parse(String(options?.body));
+    assert.deepEqual(body.enabledInstallments, [1, 2, 3, 6, 9, 12]);
+    assert.equal(body.price, "1250.50");
+    assert.equal(body.paidPrice, body.price);
+    return json(initialized());
+  });
+  const input = { ...INIT, allowInstallments: true };
+  assert.equal((await gateway.initialize(input)).status, "ready");
+});
+
 test("config prevents arbitrary origins, provider hosts, and live localhost callbacks", () => {
   for (const override of [
     { callbackOrigin: "https://evil.test" }, { callbackOrigin: "https://celebix.net.evil.test" },
@@ -207,6 +219,26 @@ test("fraud review remains pending and a signed fraud rejection never approves",
   if (pending.status === "payment") assert.equal(pending.paymentStatus, "pending");
   const rejected = await responseGateway(json(retrieved({ fraudStatus: -1, paymentStatus: "FAILURE", itemTransactions: [{ itemId: ORDER, paymentTransactionId: "28120001", price: "1250.5", paidPrice: "1250.5", transactionStatus: -1 }] }))).retrieve(QUERY);
   assert.deepEqual(rejected, { status: "failed", code: "provider_rejected" });
+});
+
+test("signed installments retain the charged gross and reject surcharge on single payment attempts", async () => {
+  const paidPrice = "1315.50";
+  const item = { itemId: ORDER, paymentTransactionId: "28120001", price: "1250.50", paidPrice, transactionStatus: 2 };
+  const signed = (fields: Record<string, unknown> = {}) => retrieved({ installment: 3, paidPrice, itemTransactions: [item], ...fields });
+  const query = { ...QUERY, allowInstallments: true };
+  const result = await responseGateway(json(signed())).retrieve(query);
+  assert.equal(result.status, "payment");
+  if (result.status !== "payment") return;
+  assert.equal(result.installmentCount, 3);
+  assert.equal(result.paidPriceCents, 131550);
+  assert.deepEqual(result.itemTransactions, [{ itemId: ORDER, paymentTransactionId: "28120001", priceCents: 125050, paidPriceCents: 131550 }]);
+  assert.equal((await responseGateway(json(signed())).retrieve(QUERY)).status, "unknown");
+  for (const change of [
+    { installment: 1 }, { installment: 5 }, { installment: undefined },
+    { paidPrice: "1250.49" },
+    { itemTransactions: [{ ...item, paidPrice: "1250.50" }] },
+  ]) assert.equal((await responseGateway(json(signed(change))).retrieve(query)).status, "unknown");
+  assert.equal((await responseGateway(json({ ...signed(), paidPrice: "1315.51" })).retrieve(query)).status, "unknown");
 });
 
 test("signed financial and order mismatches remain unknown", async () => {

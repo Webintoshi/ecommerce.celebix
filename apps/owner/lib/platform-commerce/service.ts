@@ -26,6 +26,7 @@ export interface PlatformCommerceService {
 interface Dependencies {
   command: CommerceCommand; gateway: PlatformIyzicoGateway; dataKey: Buffer;
   credentialFingerprint: string; now(): Date;
+  enablePackageInstallments?: boolean;
   verifyWebhook?: (input:{body:Uint8Array;signature:string})=>Readonly<{attemptId:string;token:string}>|null;
 }
 type Context = { order: Record<string, unknown>; attempt: Record<string, unknown> | null };
@@ -79,6 +80,10 @@ function buyer(value: unknown, orderId: string): PlatformIyzicoBuyer {
   return result;
 }
 
+function allowsInstallments(value: Context): boolean {
+  return value.order.kind === 'package' && value.attempt?.allowInstallments === true;
+}
+
 export function createPlatformCommerceService(deps: Dependencies): PlatformCommerceService {
   if (!Buffer.isBuffer(deps.dataKey) || deps.dataKey.length !== 32 || !DIGEST.test(deps.credentialFingerprint)) unavailable();
   const inquiries = new Map<string, number>();
@@ -102,7 +107,9 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
     const token = rawToken ?? providerToken(value).token;
     if (!TOKEN.test(token) || value.attempt.tokenDigest !== null && value.attempt.tokenDigest !== commerceDigest(token)) unavailable();
     if (['approved', 'paid_review'].includes(String(value.attempt.status))) return value;
-    const payment = await deps.gateway.retrieve({ attemptId, orderId, totalCents: integer(value.order.totalCents, 1), token });
+    const totalCents = integer(value.order.totalCents, 1);
+    const allowInstallments = allowsInstallments(value);
+    const payment = await deps.gateway.retrieve({ attemptId, orderId, totalCents, token, allowInstallments });
     if (payment.status === 'unknown' || payment.status === 'failed' && payment.code !== 'provider_rejected') {
       if (requireVerified) unavailable();
       return value;
@@ -112,8 +119,10 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
     const proof = {
       orderId, attemptId, tokenDigest: commerceDigest(token), status: approved ? 'approved' : pending ? 'pending' : 'failed',
       paymentId: payment.status === 'payment' ? payment.paymentId : null, conversationId: attemptId, basketId: orderId,
-      priceCents: integer(value.order.totalCents, 1), paidPriceCents: integer(value.order.totalCents, 1), currency: 'TRY', fraudStatus: approved ? 1 : pending ? 0 : -1,
+      priceCents: totalCents, paidPriceCents: payment.status === 'payment' ? payment.paidPriceCents : totalCents,
+      currency: 'TRY', fraudStatus: approved ? 1 : pending ? 0 : -1,
       itemTransactions: payment.status === 'payment' ? payment.itemTransactions.map(item => ({ itemId: item.itemId, transactionId: item.paymentTransactionId, priceCents: item.priceCents, paidPriceCents: item.paidPriceCents })) : [],
+      ...(allowInstallments && payment.status === 'payment' && payment.installmentCount > 1 ? { installmentCount: payment.installmentCount } : {}),
     };
     return context(await deps.command('finish', { ...proof, proofDigest: commerceDigest(JSON.stringify(proof)),
       ...(value.attempt.tokenDigest === null ? {sealedProvider:sealCommercePayload({token,credentialFingerprint:deps.credentialFingerprint},deps.dataKey,`provider:${attemptId}`)} : {}) }));
@@ -176,7 +185,9 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
     if (!isIP(ip)) unavailable();
     const request = { buyer: selectedBuyer, ip, credentialFingerprint: deps.credentialFingerprint };
     const requestDigest = commerceDigest(JSON.stringify(request));
-    const claimed = await deps.command('begin', { orderId, sessionDigest, attemptId, requestDigest, sealedBuyer: sealCommercePayload(request, deps.dataKey, `buyer:${attemptId}`) });
+    const claimed = await deps.command('begin', { orderId, sessionDigest, attemptId, requestDigest,
+      sealedBuyer: sealCommercePayload(request, deps.dataKey, `buyer:${attemptId}`),
+      ...(deps.enablePackageInstallments ? { allowInstallments: true } : {}) });
     const value = context(claimed);
     if (value.order.orderId !== orderId || !value.attempt) unavailable();
     if (claimed.outcome !== 'initialization_claimed') {
@@ -187,7 +198,7 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
       return { status: 'pending' };
     }
     if (value.attempt.attemptId !== attemptId) unavailable();
-    const initialized = await deps.gateway.initialize({ orderId, attemptId, description: text(value.order.offerName), totalCents: integer(value.order.totalCents, 1), buyer: selectedBuyer, ip,
+    const initialized = await deps.gateway.initialize({ orderId, attemptId, description: text(value.order.offerName), totalCents: integer(value.order.totalCents, 1), buyer: selectedBuyer, ip, allowInstallments: allowsInstallments(value),
       callbackUrl: `https://celebix.net/api/platform-payments/iyzico/callback/${attemptId}` });
     const saved: Record<string, unknown> = { orderId, attemptId, requestDigest, status: initialized.status };
     if (initialized.status === 'ready') {

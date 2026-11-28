@@ -23,6 +23,7 @@ function resolveHandler() {
   if (!config) return null;
   const service = createPlatformCommerceService({
     gateway: createPlatformIyzicoGateway(config.gateway), dataKey: config.dataKey,
+    enablePackageInstallments: config.enablePackageInstallments,
     credentialFingerprint: config.credentialFingerprint, now: () => new Date(),
     verifyWebhook: input => verifyPlatformIyzicoHppWebhook({...input,secretKey:config.gateway.secretKey}),
     command: (action,args) => platformTransaction(true,client=>executeNativePlatformCommerceCommand(client,action,args)),

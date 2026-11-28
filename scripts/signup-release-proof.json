@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "06e1251cad4323ef439165754662f3092c6929dabb275d80053594409b986f7d",
+  "inputDigest": "5c02e99244fb6b4fce03c0efe50eaa1933501d15ca6d716e641526a8de1670de",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/config.ts",
-      "sha256": "4f9d4089821bf646470ae9b214705c6a4d0b0351b71c09ab9b78a6cb5d98c3eb"
+      "sha256": "c8b1f1a81dad57d91e0304da7a9b6ad67d74f0ed1fec582367c8ee8b3a8e87f2"
     },
     {
       "path": "apps/owner/lib/platform-commerce/http.ts",
@@ -1201,11 +1201,11 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/iyzico.ts",
-      "sha256": "02fb5cc5dbf116ee04e525c6570b4192dc2f3b47aea26b78f017a14672a7c8ad"
+      "sha256": "9fafbd99b1fc8f4b86b79c1eb99630e73af75a1aa3a349c735f2e5b22f6d56c3"
     },
     {
       "path": "apps/owner/lib/platform-commerce/runtime.ts",
-      "sha256": "80b50e7789431ea154ab2239fa8d540d936bdae6f5f4d3e38eb6a071097b988e"
+      "sha256": "ddcd21015b0fbb4ac2392feceef8f55d29be2cf644769d04a0e6e031dbda9a48"
     },
     {
       "path": "apps/owner/lib/platform-commerce/security.ts",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/service.ts",
-      "sha256": "3047843266196317fddbd52f1e35a7d52c881f670e31097f97e6cfd73c2bda48"
+      "sha256": "3e776ae596a4aa3a03b897c46f98dc077402f939a79d595a61af05edaff06391"
     },
     {
       "path": "apps/owner/lib/platform-commerce/webhook.ts",
@@ -2958,6 +2958,10 @@
     {
       "path": "apps/owner/scripts/sql/saas/202611160507_iyzico_live_activation.up.sql",
       "sha256": "173b827c1b26648219da2d8955a8662b2a1771c8e7f203989b2cabc7397a389c"
+    },
+    {
+      "path": "apps/owner/scripts/sql/saas/202611280510_platform_package_installments.up.sql",
+      "sha256": "ed5e0e42224905405de2330c3baebca407f816f6d2d20b9c1bcf65b77fac7c39"
     },
     {
       "path": "apps/owner/scripts/sql/saas/akbank-hosted-pos275-manifest.json",
