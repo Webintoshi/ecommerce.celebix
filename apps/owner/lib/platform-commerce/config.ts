@@ -5,6 +5,7 @@ import type { PlatformIyzicoConfig } from './iyzico.ts';
 export interface PlatformCommerceConfig {
   bridgeKey: Buffer; dataKey: Buffer; credentialFingerprint: string; gateway: PlatformIyzicoConfig;
   enablePackageInstallments: boolean;
+  enableToshiInstallments: boolean;
 }
 export function readPlatformCommerceConfig(source: Readonly<Record<string,string|undefined>> = process.env): PlatformCommerceConfig | null {
   if (source.CELEBIX_PLATFORM_COMMERCE_ENABLED !== 'true') return null;
@@ -17,6 +18,7 @@ export function readPlatformCommerceConfig(source: Readonly<Record<string,string
     if (bridgeKey.equals(dataKey)) throw Error();
     return Object.freeze({ bridgeKey, dataKey,
       enablePackageInstallments: source.CELEBIX_PLATFORM_IYZICO_PACKAGE_INSTALLMENTS === 'true',
+      enableToshiInstallments: source.CELEBIX_PLATFORM_IYZICO_TOSHI_INSTALLMENTS === 'true',
       credentialFingerprint: commerceDigest(JSON.stringify({mode,apiKey,secretKey})),
       gateway: Object.freeze({mode,apiKey:apiKey!,secretKey:secretKey!,callbackOrigin:'https://celebix.net'}) });
   } catch { throw Error('platform_commerce_configuration_invalid'); }

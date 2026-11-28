@@ -27,6 +27,7 @@ interface Dependencies {
   command: CommerceCommand; gateway: PlatformIyzicoGateway; dataKey: Buffer;
   credentialFingerprint: string; now(): Date;
   enablePackageInstallments?: boolean;
+  enableToshiInstallments?: boolean;
   verifyWebhook?: (input:{body:Uint8Array;signature:string})=>Readonly<{attemptId:string;token:string}>|null;
 }
 type Context = { order: Record<string, unknown>; attempt: Record<string, unknown> | null };
@@ -81,7 +82,7 @@ function buyer(value: unknown, orderId: string): PlatformIyzicoBuyer {
 }
 
 function allowsInstallments(value: Context): boolean {
-  return value.order.kind === 'package' && value.attempt?.allowInstallments === true;
+  return (value.order.kind === 'package' || value.order.kind === 'toshi_credit') && value.attempt?.allowInstallments === true;
 }
 
 export function createPlatformCommerceService(deps: Dependencies): PlatformCommerceService {
@@ -187,7 +188,8 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
     const requestDigest = commerceDigest(JSON.stringify(request));
     const claimed = await deps.command('begin', { orderId, sessionDigest, attemptId, requestDigest,
       sealedBuyer: sealCommercePayload(request, deps.dataKey, `buyer:${attemptId}`),
-      ...(deps.enablePackageInstallments ? { allowInstallments: true } : {}) });
+      ...(deps.enablePackageInstallments ? { allowInstallments: true } : {}),
+      ...(deps.enableToshiInstallments ? { allowToshiInstallments: true } : {}) });
     const value = context(claimed);
     if (value.order.orderId !== orderId || !value.attempt) unavailable();
     if (claimed.outcome !== 'initialization_claimed') {

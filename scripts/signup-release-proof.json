@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "5c02e99244fb6b4fce03c0efe50eaa1933501d15ca6d716e641526a8de1670de",
+  "inputDigest": "33241aaa96b2e6974debeccffd6e0f48b8cd2989909620d56c2e253d1821f6bb",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -1193,7 +1193,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/config.ts",
-      "sha256": "c8b1f1a81dad57d91e0304da7a9b6ad67d74f0ed1fec582367c8ee8b3a8e87f2"
+      "sha256": "93191bee2a4b921d9d2783ff5b3c9acdc340c36e1a1d83373ba92d71117f50c3"
     },
     {
       "path": "apps/owner/lib/platform-commerce/http.ts",
@@ -1205,7 +1205,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/runtime.ts",
-      "sha256": "ddcd21015b0fbb4ac2392feceef8f55d29be2cf644769d04a0e6e031dbda9a48"
+      "sha256": "5675ce535e1206ebbebf925eda6630347bad0bfe3eb751f33b444d8ade9a57e5"
     },
     {
       "path": "apps/owner/lib/platform-commerce/security.ts",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/service.ts",
-      "sha256": "3e776ae596a4aa3a03b897c46f98dc077402f939a79d595a61af05edaff06391"
+      "sha256": "0102ab6294196f1dd7618ebd02ee2b7641feae70a75fc67c421ab666320468f9"
     },
     {
       "path": "apps/owner/lib/platform-commerce/webhook.ts",
@@ -2962,6 +2962,10 @@
     {
       "path": "apps/owner/scripts/sql/saas/202611280510_platform_package_installments.up.sql",
       "sha256": "ed5e0e42224905405de2330c3baebca407f816f6d2d20b9c1bcf65b77fac7c39"
+    },
+    {
+      "path": "apps/owner/scripts/sql/saas/202611290603_platform_toshi_installments.up.sql",
+      "sha256": "b69a9a065ad1ffdf20aa05a9a159dc4ab2e387bd8afce102ec84cb444ed074f7"
     },
     {
       "path": "apps/owner/scripts/sql/saas/akbank-hosted-pos275-manifest.json",

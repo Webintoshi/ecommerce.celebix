@@ -67,32 +67,37 @@ test('signed approval is bound to the exact order, attempt and gross amount befo
  assert.deepEqual(proof.itemTransactions,[{itemId:ORDER,transactionId:'987654',priceCents:118800,paidPriceCents:118800}]);
 });
 
-test('only a package attempt authorized at creation opens installments', async () => {
+test('only a package or Toshi attempt authorized at creation opens installments', async () => {
  const packageOrder = {...order, kind:'package', offerId:'growth', term:'monthly'};
- for (const [selected, allowed] of [[packageOrder, true], [order, false], [{...order, kind:'toshi_credit'}, false]] as const) {
+ const creditOrder = {...order, kind:'toshi_credit', offerId:'toshi-500'};
+ for (const [selected, allowed] of [[packageOrder, true], [creditOrder, true], [order, false]] as const) {
   let authorized = false;
   const service = createPlatformCommerceService({
    ...config(async (action: string, args: Record<string, unknown>) => {
-    if (action === 'begin') assert.equal(args.allowInstallments, true);
+    if (action === 'begin') {
+     assert.equal(args.allowInstallments, true);
+     assert.equal(args.allowToshiInstallments, true);
+    }
     return {outcome: action === 'begin' ? 'initialization_claimed' : 'initialized', result_payload: {order: selected, attempt: {...attempt(), allowInstallments: allowed}}};
    }, {initialize: async (input: Record<string, unknown>) => {
     authorized = input.allowInstallments === true;
     return {status:'ready', ...provider};
    }}),
    enablePackageInstallments:true,
+   enableToshiInstallments:true,
   });
   assert.equal((await service.execute('start', start)).status, 'ready');
   assert.equal(authorized, allowed);
  }
 });
 
-test('package callbacks settle the verified charged amount even after installments are switched off', async () => {
- const packageOrder = {...order, kind:'package', offerId:'growth', term:'monthly'};
+for (const kind of ['package', 'toshi_credit'] as const) test(`${kind} callbacks settle the verified charged amount after installments are switched off`, async () => {
+ const selectedOrder = kind === 'package' ? {...order, kind, offerId:'growth', term:'monthly'} : {...order, kind, offerId:'toshi-500'};
  const commands: Record<string, unknown>[] = [];
  const service = createPlatformCommerceService(config(async (action: string, args: Record<string, unknown>) => {
   if (action === 'finish') commands.push(args);
   return {outcome: action === 'finish' ? 'fulfilled' : 'found', result_payload: {
-   order: {...packageOrder, status: action === 'finish' ? 'fulfilled' : 'processing'}, attempt: {...ready(), allowInstallments: true}
+   order: {...selectedOrder, status: action === 'finish' ? 'fulfilled' : 'processing'}, attempt: {...ready(), allowInstallments: true}
   }};
  }, {retrieve: async (input: Record<string, unknown>) => {
   assert.equal(input.allowInstallments, true);

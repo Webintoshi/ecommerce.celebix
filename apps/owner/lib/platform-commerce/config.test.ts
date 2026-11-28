@@ -25,3 +25,12 @@ test('only the explicit owner setting enables installments for new package attem
  assert.equal(enabled?.enablePackageInstallments, true);
  assert.equal(enabled?.credentialFingerprint, readPlatformCommerceConfig(env)?.credentialFingerprint);
 });
+
+test('Toshi installments use their own setting without toggling store package installments', () => {
+ const defaults = readPlatformCommerceConfig(env)!;
+ const enabled = readPlatformCommerceConfig({...env, CELEBIX_PLATFORM_IYZICO_TOSHI_INSTALLMENTS:'true'})!;
+ assert.equal(defaults.enableToshiInstallments, false);
+ assert.equal(enabled.enableToshiInstallments, true);
+ assert.equal(enabled.enablePackageInstallments, false);
+ assert.equal(enabled.credentialFingerprint, defaults.credentialFingerprint);
+});
