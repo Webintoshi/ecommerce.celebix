@@ -18,6 +18,7 @@ const INSTALLMENTS = [1, 2, 3, 6, 9, 12] as const;
 const UNKNOWN = Object.freeze({ status: "unknown", code: "provider_unavailable" } as const);
 const INVALID = Object.freeze({ status: "failed", code: "invalid_request" } as const);
 const REJECTED = Object.freeze({ status: "failed", code: "provider_rejected" } as const);
+const AMOUNT_LIMIT = Object.freeze({ status: "failed", code: "provider_amount_limit" } as const);
 
 export type PlatformIyzicoConfig = Readonly<{
   mode: "test" | "live";
@@ -51,6 +52,7 @@ export type PlatformIyzicoInitializeInput = Readonly<{
   ip: string;
   callbackUrl: string;
   allowInstallments?: boolean;
+  reportAmountLimit?: boolean;
 }>;
 
 export type PlatformIyzicoRetrieveInput = Readonly<{
@@ -61,7 +63,7 @@ export type PlatformIyzicoRetrieveInput = Readonly<{
   allowInstallments?: boolean;
 }>;
 
-export type PlatformIyzicoFailure = typeof UNKNOWN | typeof INVALID | typeof REJECTED;
+export type PlatformIyzicoFailure = typeof UNKNOWN | typeof INVALID | typeof REJECTED | typeof AMOUNT_LIMIT;
 export type PlatformIyzicoInitialization = PlatformIyzicoFailure | Readonly<{
   status: "ready";
   token: string;
@@ -283,7 +285,9 @@ export function createPlatformIyzicoGateway(config: PlatformIyzicoConfig, fetche
       const startedAt = Date.now();
       const response = await request(INITIALIZE_PATH, payload);
       if (!response) return UNKNOWN;
-      if (response.body.status === "failure") return REJECTED;
+      if (response.body.status === "failure") {
+        return input.reportAmountLimit === true && String(response.body.errorCode) === "5008" ? AMOUNT_LIMIT : REJECTED;
+      }
       try {
         const raw = response.body;
         const selectedToken = token(raw.token);

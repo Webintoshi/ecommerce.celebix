@@ -5,7 +5,7 @@
     "current-signup.native",
     "starter-plan-snapshots255.native"
   ],
-  "inputDigest": "33241aaa96b2e6974debeccffd6e0f48b8cd2989909620d56c2e253d1821f6bb",
+  "inputDigest": "02f70c8b72881f5343ca8a851a3d2405a1b605a6f2d02e3133545ec330596523",
   "inputs": [
     {
       "path": ".github/workflows/signup-release-guard.yml",
@@ -1197,15 +1197,15 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/http.ts",
-      "sha256": "fdac216b7e8385c8407bb869cacff432b7beb62700e24bb78654217a2ed5859e"
+      "sha256": "9b43e41b77d9f7a4b92ae57467c8b8b8aa6a3023083120ff09ab9212daa193d3"
     },
     {
       "path": "apps/owner/lib/platform-commerce/iyzico.ts",
-      "sha256": "9fafbd99b1fc8f4b86b79c1eb99630e73af75a1aa3a349c735f2e5b22f6d56c3"
+      "sha256": "cfb687c16b35a4629049f546a4022b6047f379d29f1761d1d56f42fbb4b1f57b"
     },
     {
       "path": "apps/owner/lib/platform-commerce/runtime.ts",
-      "sha256": "5675ce535e1206ebbebf925eda6630347bad0bfe3eb751f33b444d8ade9a57e5"
+      "sha256": "7dda730a30a9feaa7466ceb23f8bf20cd6f7a246830199cbdd36959b84b3699c"
     },
     {
       "path": "apps/owner/lib/platform-commerce/security.ts",
@@ -1213,7 +1213,7 @@
     },
     {
       "path": "apps/owner/lib/platform-commerce/service.ts",
-      "sha256": "0102ab6294196f1dd7618ebd02ee2b7641feae70a75fc67c421ab666320468f9"
+      "sha256": "8d089efbc67ff9bff4475a87127d7b5e33fdec111e491744e805dc297bdb89fd"
     },
     {
       "path": "apps/owner/lib/platform-commerce/webhook.ts",
@@ -2966,6 +2966,10 @@
     {
       "path": "apps/owner/scripts/sql/saas/202611290603_platform_toshi_installments.up.sql",
       "sha256": "b69a9a065ad1ffdf20aa05a9a159dc4ab2e387bd8afce102ec84cb444ed074f7"
+    },
+    {
+      "path": "apps/owner/scripts/sql/saas/202611290604_platform_toshi_license_checkout.up.sql",
+      "sha256": "05ab69ed42a098c11dc4cad477260d6d4bcdc2f8f17f8a9bd7780810f78ee37b"
     },
     {
       "path": "apps/owner/scripts/sql/saas/akbank-hosted-pos275-manifest.json",

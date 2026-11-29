@@ -17,3 +17,20 @@ test('malformed or unknown native rejections throw before commit; legacy calls k
  assert.deepEqual(await executeNativePlatformCommerceCommand({query:async(text,values)=>{calls.push({text,values});return{rows:[row]};}},'read',{orderId:ID,sessionDigest:input.sessionDigest},NOW),row);
  assert.deepEqual(calls,[{text:'SELECT outcome,result_payload FROM saas.platform_checkout_machine($1::text,$2::jsonb)',values:['read',JSON.stringify({orderId:ID,sessionDigest:input.sessionDigest})]}]);
 });
+
+test('the guest license machine handles explicit creation and only exact legacy misses', async () => {
+ const result = {outcome:'found',result_payload:{order:{},attempt:null}};
+ const calls:string[] = [];
+ const client = {query:async(text:string)=>{
+  calls.push(text);
+  return {rows:[text.includes('platform_toshi_license_checkout') ? result : {outcome:'not_found',result_payload:null}]};
+ }};
+ assert.equal(await executeNativePlatformCommerceCommand(client,'read',{orderId:ID}),result);
+ assert.equal(calls.length,2);
+ assert.match(calls[0]!,/platform_checkout_machine/);
+ assert.match(calls[1]!,/platform_toshi_license_checkout/);
+ calls.length=0;
+ assert.equal(await executeNativePlatformCommerceCommand(client,'license_create',{operationId:ID}),result);
+ assert.equal(calls.length,1);
+ assert.match(calls[0]!,/platform_toshi_license_checkout/);
+});

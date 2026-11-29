@@ -1,13 +1,14 @@
 import 'server-only';
 import { isIP } from 'node:net';
+import type { PlatformCommerceAction } from './http.ts';
 import type { PlatformIyzicoBuyer, PlatformIyzicoGateway } from './iyzico.ts';
 import { commerceDigest, sealCommercePayload, unsealCommercePayload } from './security.ts';
 
 export interface NativeCommerceResult { outcome: string; result_payload: unknown }
 export type CommerceCommand = (action: string, args: Record<string, unknown>) => Promise<NativeCommerceResult>;
 export interface PublicCommerceOrder {
-  id: string; storeId: string; storeName: string; title: string;
-  kind: 'package' | 'tool' | 'toshi_credit'; offerId: string; term: 'monthly' | 'annual' | 'once';
+  id: string; storeId: string | null; storeName: string; title: string;
+  kind: 'package' | 'tool' | 'toshi_credit' | 'toshi_license'; offerId: string; term: 'monthly' | 'annual' | 'once';
   netCents: number; vatCents: number; totalCents: number; currency: 'TRY';
   state: 'created' | 'pending' | 'approved' | 'failed' | 'review'; expiresAt: string;
   paymentUrl?: string;
@@ -15,13 +16,15 @@ export interface PublicCommerceOrder {
 type StartResult = { status: 'ready'; paymentUrl: string } | { status: 'pending' | 'unknown' | 'failed'; code?: string };
 type CallbackResult = { orderId: string; state: PublicCommerceOrder['state'] };
 export type PublicTestResult = {status:'created';order:PublicCommerceOrder}|{status:'rejected';code:'store_unavailable'|'rate_limited'|'operation_mismatch'};
+type LicenseCreationResult = {status:'created';order:PublicCommerceOrder}|{status:'rejected';code:'rate_limited'|'operation_mismatch'};
 export interface PlatformCommerceService {
   execute(action: 'public_test', payload: unknown): Promise<PublicTestResult>;
+  execute(action: 'license_create', payload: unknown): Promise<LicenseCreationResult>;
   execute(action: 'redeem' | 'read', payload: unknown): Promise<{ order: PublicCommerceOrder }>;
   execute(action: 'start', payload: unknown): Promise<StartResult>;
   execute(action: 'callback', payload: unknown): Promise<CallbackResult>;
   execute(action: 'webhook', payload: unknown): Promise<{ok:true}>;
-  execute(action: 'redeem' | 'read' | 'start' | 'callback' | 'webhook' | 'public_test', payload: unknown): Promise<{ order: PublicCommerceOrder } | StartResult | CallbackResult | {ok:true} | PublicTestResult>;
+  execute(action: PlatformCommerceAction, payload: unknown): Promise<{ order: PublicCommerceOrder } | StartResult | CallbackResult | {ok:true} | PublicTestResult | LicenseCreationResult>;
 }
 interface Dependencies {
   command: CommerceCommand; gateway: PlatformIyzicoGateway; dataKey: Buffer;
@@ -52,22 +55,33 @@ function uuid(value: unknown): string { const result = text(value, 36); if (!UUI
 function digest(value: unknown): string { const result = text(value, 64); if (!DIGEST.test(result)) unavailable(); return result; }
 function integer(value: unknown, min = 0): number { if (!Number.isSafeInteger(value) || (value as number) < min) unavailable(); return value as number; }
 function timestamp(value: unknown): string { const result = text(value, 40); if (!Number.isFinite(Date.parse(result))) unavailable(); return result; }
+function isLicenseOrder(order: Record<string, unknown>): boolean {
+  return order.kind === 'toshi_license' && order.storeId === null && order.storeName === 'Celebix'
+    && order.offerId === 'toshi-annual-license' && order.offerName === 'Toshi Kullanım Bedeli' && order.term === 'annual'
+    && order.netCents === 19203690 && order.vatBps === 2000 && order.vatCents === 3840738
+    && order.totalCents === 23044428 && order.currency === 'TRY';
+}
 function context(value: NativeCommerceResult): Context {
   if (!value || typeof value.outcome !== 'string' || !value.result_payload) unavailable();
   const raw = exact(value.result_payload, ['order', 'attempt']);
   const result = { order: object(raw.order), attempt: raw.attempt === null ? null : object(raw.attempt) };
-  uuid(result.order.orderId); uuid(result.order.storeId);
+  uuid(result.order.orderId);
+  if (result.order.kind === 'toshi_license') {
+    if (!isLicenseOrder(result.order)) unavailable();
+  } else {
+    uuid(result.order.storeId);
+  }
   if (result.attempt) uuid(result.attempt.attemptId);
   return result;
 }
 function publicOrder(value: Context): PublicCommerceOrder {
   const order = value.order, netCents = integer(order.netCents, 1), vatCents = integer(order.vatCents), totalCents = integer(order.totalCents, 1);
   if (netCents + vatCents !== totalCents || !Number.isSafeInteger(netCents + vatCents) || order.currency !== 'TRY'
-    || !['package', 'tool', 'toshi_credit'].includes(String(order.kind)) || !['monthly', 'annual', 'once'].includes(String(order.term))) unavailable();
+    || !['package', 'tool', 'toshi_credit', 'toshi_license'].includes(String(order.kind)) || !['monthly', 'annual', 'once'].includes(String(order.term))) unavailable();
   const state: PublicCommerceOrder['state'] = order.status === 'fulfilled' ? 'approved' : order.status === 'paid_review' ? 'review'
     : order.status === 'failed' ? 'failed' : order.status === 'pending' && !value.attempt ? 'created' : 'pending';
   if (!['pending', 'processing', 'fulfilled', 'failed', 'paid_review'].includes(String(order.status))) unavailable();
-  return { id: uuid(order.orderId), storeId: uuid(order.storeId), storeName: text(order.storeName), title: text(order.offerName),
+  return { id: uuid(order.orderId), storeId: order.kind === 'toshi_license' ? null : uuid(order.storeId), storeName: text(order.storeName), title: text(order.offerName),
     kind: order.kind as PublicCommerceOrder['kind'], offerId: text(order.offerId), term: order.term as PublicCommerceOrder['term'],
     netCents, vatCents, totalCents, currency: 'TRY', state, expiresAt: timestamp(order.expiresAt) };
 }
@@ -82,7 +96,7 @@ function buyer(value: unknown, orderId: string): PlatformIyzicoBuyer {
 }
 
 function allowsInstallments(value: Context): boolean {
-  return (value.order.kind === 'package' || value.order.kind === 'toshi_credit') && value.attempt?.allowInstallments === true;
+  return ['package','toshi_credit','toshi_license'].includes(String(value.order.kind)) && value.attempt?.allowInstallments === true;
 }
 
 export function createPlatformCommerceService(deps: Dependencies): PlatformCommerceService {
@@ -128,7 +142,19 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
     return context(await deps.command('finish', { ...proof, proofDigest: commerceDigest(JSON.stringify(proof)),
       ...(value.attempt.tokenDigest === null ? {sealedProvider:sealCommercePayload({token,credentialFingerprint:deps.credentialFingerprint},deps.dataKey,`provider:${attemptId}`)} : {}) }));
   }
-  async function execute(action: 'redeem' | 'read' | 'start' | 'callback' | 'webhook' | 'public_test', payload: unknown): Promise<unknown> {
+  async function execute(action: PlatformCommerceAction, payload: unknown): Promise<unknown> {
+    if (action === 'license_create') {
+      const raw = exact(payload, ['operationId', 'sessionDigest', 'ipDigest']);
+      const result = await deps.command(action, {
+        operationId: uuid(raw.operationId), sessionDigest: digest(raw.sessionDigest), ipDigest: digest(raw.ipDigest),
+      });
+      if ((result.outcome === 'rate_limited' || result.outcome === 'operation_mismatch') && result.result_payload === null)
+        return {status:'rejected', code:result.outcome};
+      if (result.outcome !== 'created' && result.outcome !== 'operation_replayed') unavailable();
+      const value = context(result);
+      if (!isLicenseOrder(value.order)) unavailable();
+      return {status:'created', order:publicOrder(value)};
+    }
     if(action==='public_test'){
       const raw=exact(payload,['operationId','storeSelector','sessionDigest','ipDigest']);
       const operationId=uuid(raw.operationId),storeSelector=text(raw.storeSelector,253),sessionDigest=digest(raw.sessionDigest),ipDigest=digest(raw.ipDigest);
@@ -200,7 +226,7 @@ export function createPlatformCommerceService(deps: Dependencies): PlatformComme
       return { status: 'pending' };
     }
     if (value.attempt.attemptId !== attemptId) unavailable();
-    const initialized = await deps.gateway.initialize({ orderId, attemptId, description: text(value.order.offerName), totalCents: integer(value.order.totalCents, 1), buyer: selectedBuyer, ip, allowInstallments: allowsInstallments(value),
+    const initialized = await deps.gateway.initialize({ orderId, attemptId, description: text(value.order.offerName), totalCents: integer(value.order.totalCents, 1), buyer: selectedBuyer, ip, allowInstallments: allowsInstallments(value), reportAmountLimit: value.order.kind === 'toshi_license',
       callbackUrl: `https://celebix.net/api/platform-payments/iyzico/callback/${attemptId}` });
     const saved: Record<string, unknown> = { orderId, attemptId, requestDigest, status: initialized.status };
     if (initialized.status === 'ready') {

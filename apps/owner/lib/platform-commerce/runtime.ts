@@ -8,13 +8,25 @@ import { verifyPlatformIyzicoHppWebhook } from './webhook.ts';
 
 let handler: ((request: Request) => Promise<Response>) | undefined;
 export async function executeNativePlatformCommerceCommand(client:{query(text:string,values:unknown[]):Promise<{rows:Record<string,unknown>[]}>},action:string,args:Record<string,unknown>,now=new Date()):Promise<NativeCommerceResult>{
-  const result=action==='public_test'
-    ?await client.query('SELECT outcome,result_payload FROM saas.platform_checkout_public_test_create($1::timestamptz,$2::uuid,$3::text,$4::text,$5::text)',[now,args.operationId,args.storeSelector,args.sessionDigest,args.ipDigest])
-    :await client.query('SELECT outcome,result_payload FROM saas.platform_checkout_machine($1::text,$2::jsonb)',[action,JSON.stringify(args)]);
-  if(result.rows.length!==1||Object.keys(result.rows[0]!).sort().join()!=='outcome,result_payload')throw Error('platform_commerce_unavailable');
-  const row=result.rows[0]! as unknown as NativeCommerceResult;
-  // Closed business rejections must commit their durable rate reservation.
-  if(typeof row.outcome!=='string'||(!row.result_payload&&!(action==='public_test'&&row.result_payload===null&&['store_unavailable','rate_limited','operation_mismatch'].includes(row.outcome))))throw Error('platform_commerce_unavailable');
+  const guest = 'SELECT outcome,result_payload FROM saas.platform_toshi_license_checkout($1::text,$2::jsonb)';
+  const values = [action, JSON.stringify(args)];
+  async function native(sql: string, parameters: unknown[]): Promise<NativeCommerceResult> {
+    const {rows} = await client.query(sql, parameters);
+    const raw = rows[0];
+    if (rows.length !== 1 || !raw || Object.keys(raw).sort().join() !== 'outcome,result_payload' || typeof raw.outcome !== 'string')
+      throw Error('platform_commerce_unavailable');
+    return raw as unknown as NativeCommerceResult;
+  }
+  let row = action === 'public_test'
+    ? await native('SELECT outcome,result_payload FROM saas.platform_checkout_public_test_create($1::timestamptz,$2::uuid,$3::text,$4::text,$5::text)', [now,args.operationId,args.storeSelector,args.sessionDigest,args.ipDigest])
+    : await native(action === 'license_create'
+      ? guest : 'SELECT outcome,result_payload FROM saas.platform_checkout_machine($1::text,$2::jsonb)', values);
+  if (row.outcome === 'not_found' && row.result_payload === null && ['read','begin','initialized','lookup','finish'].includes(action))
+    row = await native(guest, values);
+  const businessRejections = action === 'public_test' ? ['store_unavailable','rate_limited','operation_mismatch']
+    : action === 'license_create' ? ['rate_limited','operation_mismatch'] : [];
+  if (!row.result_payload && (row.result_payload !== null || !businessRejections.includes(row.outcome)))
+    throw Error('platform_commerce_unavailable');
   return row;
 }
 function resolveHandler() {

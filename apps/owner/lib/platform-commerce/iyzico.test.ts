@@ -146,6 +146,17 @@ test("an installment-enabled checkout lets iyzico price the supported plans from
   assert.equal((await gateway.initialize(input)).status, "ready");
 });
 
+test("the direct license checkout distinguishes iyzico's merchant amount limit", async () => {
+  const reply = { status: "failure", errorCode: "5008", errorMessage: "Private provider message" };
+  const licensedCheckout = { ...INIT, reportAmountLimit: true };
+  assert.deepEqual(await responseGateway(json(reply)).initialize(licensedCheckout), {
+    status: "failed", code: "provider_amount_limit",
+  });
+  assert.deepEqual(await responseGateway(json(reply)).initialize(INIT), {
+    status: "failed", code: "provider_rejected",
+  });
+});
+
 test("config prevents arbitrary origins, provider hosts, and live localhost callbacks", () => {
   for (const override of [
     { callbackOrigin: "https://evil.test" }, { callbackOrigin: "https://celebix.net.evil.test" },

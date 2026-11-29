@@ -13,6 +13,57 @@ const attempt=(status='initializing')=>({attemptId:ATTEMPT,status,requestDigest:
 const ready=()=>({...attempt('ready'),tokenDigest:commerceDigest(TOKEN),sealedProvider:sealCommercePayload(provider,KEY,`provider:${ATTEMPT}`),expiresAt:provider.expiresAt});
 const config=(command:any,gateway:any)=>({command,gateway,dataKey:KEY,credentialFingerprint:FINGERPRINT,now:()=>new Date('2026-10-26T10:05:00Z')});
 
+const licenseOrder = {...order, storeId:null, storeName:'Celebix', kind:'toshi_license', offerId:'toshi-annual-license',
+ offerName:'Toshi Kullanım Bedeli', term:'annual', netCents:19203690, vatBps:2000, vatCents:3840738, totalCents:23044428};
+
+test('public license checkout is storeless and only exposes the fixed annual offer', async () => {
+ const input = {operationId:ATTEMPT, sessionDigest:SESSION, ipDigest:'d'.repeat(64)};
+ const calls: unknown[] = [];
+ const service = createPlatformCommerceService(config(async(action:string,args:unknown)=>{
+  calls.push({action,args});
+  return {outcome:'created',result_payload:{order:{...licenseOrder,status:'pending'},attempt:null}};
+ },{}));
+ const result = await service.execute('license_create',input);
+ assert.equal(result.status,'created');
+ if(result.status==='created') {
+  assert.equal(result.order.storeId,null);
+  assert.equal(result.order.kind,'toshi_license');
+  assert.equal(result.order.totalCents,23044428);
+  assert.equal(result.order.state,'created');
+ }
+ for(const invalid of [{...input,totalCents:100},{...input,storeId:ORDER},{...input,offerId:'toshi-500'},{...input,ipDigest:'forged'}]) {
+  await assert.rejects(service.execute('license_create',invalid));
+ }
+ assert.deepEqual(calls,[{action:'license_create',args:input}]);
+});
+
+test('guest license initializes installments and settles the exact verified gross amount', async () => {
+ const calls: {action:string,args:Record<string,unknown>}[] = [];
+ const service = createPlatformCommerceService(config(async(action:string,args:Record<string,unknown>)=>{
+  calls.push({action,args});
+  if (action==='begin') return {outcome:'initialization_claimed',result_payload:{order:licenseOrder,attempt:{...attempt(), allowInstallments:true}}};
+  if (action==='finish') return {outcome:'fulfilled',result_payload:{order:{...licenseOrder,status:'fulfilled'},attempt:{...ready(),allowInstallments:true}}};
+  return {outcome:'found',result_payload:{order:licenseOrder,attempt:{...ready(),allowInstallments:true}}};
+ }, {
+  initialize:async(input:Record<string,unknown>)=>{
+   assert.equal(input.allowInstallments,true);
+   assert.equal(input.totalCents,23044428);
+   return {status:'ready',...provider};
+  },
+  retrieve:async(input:Record<string,unknown>)=>{
+   assert.equal(input.allowInstallments,true);
+   return {status:'payment',paymentStatus:'approved',paymentId:'1267890',token:TOKEN,paidPriceCents:28000000,installmentCount:9,
+    itemTransactions:[{itemId:ORDER,paymentTransactionId:'987654',priceCents:23044428,paidPriceCents:28000000}]};
+  }
+ }));
+ assert.equal((await service.execute('start',start)).status,'ready');
+ assert.deepEqual(await service.execute('callback',{attemptId:ATTEMPT,token:TOKEN}),{orderId:ORDER,state:'approved'});
+ const settings = calls.find(call=>call.action==='finish')?.args;
+ assert.equal(settings?.priceCents,23044428);
+ assert.equal(settings?.paidPriceCents,28000000);
+ assert.equal(settings?.installmentCount,9);
+});
+
 test('public test creates only a fixed one-credit order from exact server-attested fields without payment dispatch',async()=>{
  const input={operationId:ORDER,storeSelector:'test-magazasi',sessionDigest:SESSION,ipDigest:'d'.repeat(64)},calls:any[]=[];
  const selected={...order,kind:'toshi_credit',offerId:'toshi-test-1',offerName:'Toshi 1 Kredi',netCents:83,vatCents:17,totalCents:100,status:'pending',attempt:null};
