@@ -1,19 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, Bell, Building2, ChevronRight, CreditCard, Globe2, Languages, LockKeyhole, Palette, Search, Settings, Sparkles, Tags, Truck, Users, X } from "lucide-react";
+import { BarChart3, Bell, Building2, ChevronRight, CreditCard, Globe2, Languages, LockKeyhole, Palette, Plug, Search, Settings, Sparkles, Tags, Truck, Users, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PanelPageHeader, PanelPageShell } from "@/components/panel/PanelPageShell";
-import { SETTINGS_GROUPS } from "./settings-navigation";
+import { PUSULA_INTEGRATIONS_DESTINATION, SETTINGS_GROUPS } from "./settings-navigation";
 import styles from "./settings-workspace.module.css";
 
-const ICONS = { store: Building2, globe: Globe2, language: Languages, users: Users, card: CreditCard, tags: Tags, truck: Truck, bell: Bell, chart: BarChart3, sparkles: Sparkles, palette: Palette, settings: Settings };
+const ICONS = { store: Building2, globe: Globe2, language: Languages, users: Users, card: CreditCard, tags: Tags, truck: Truck, bell: Bell, chart: BarChart3, sparkles: Sparkles, palette: Palette, settings: Settings, plug: Plug };
 
-export function SettingsOverview({ embedded = false, lockedNavigationHrefs = [] }: { embedded?: boolean; lockedNavigationHrefs?: readonly string[] }) {
+export function SettingsOverview({ embedded = false, lockedNavigationHrefs = [], showPusula = false }: {
+  embedded?: boolean;
+  lockedNavigationHrefs?: readonly string[];
+  showPusula?: boolean;
+}) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const normalized = query.trim().toLocaleLowerCase("tr-TR");
-  const groups = SETTINGS_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => `${item.label} ${item.description} ${group.title}`.toLocaleLowerCase("tr-TR").includes(normalized)) })).filter((group) => group.items.length > 0);
+  const groups = SETTINGS_GROUPS.map((group) => {
+    const items = showPusula && group.illustration === "commerce"
+      ? [...group.items, PUSULA_INTEGRATIONS_DESTINATION] : [...group.items];
+    return { ...group, items: items.filter((item) =>
+      `${item.label} ${item.description} ${group.title}`.toLocaleLowerCase("tr-TR").includes(normalized)) };
+  }).filter((group) => group.items.length > 0);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {

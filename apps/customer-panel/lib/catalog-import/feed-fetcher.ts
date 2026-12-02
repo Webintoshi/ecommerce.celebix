@@ -36,12 +36,12 @@ const ACCEPT = "text/csv, application/json, application/xml, text/xml";
 
 function fail(code: CatalogFeedError["code"]): never { throw new CatalogFeedError(code); }
 
-async function defaultLookup(hostname: string): Promise<readonly CatalogFeedAddress[]> {
+export async function resolveCatalogFeedAddresses(hostname: string): Promise<readonly CatalogFeedAddress[]> {
   const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
   return Object.freeze(addresses.filter((entry): entry is { address: string; family: 4 | 6 } => entry.family === 4 || entry.family === 6).map((entry) => Object.freeze({ address: entry.address, family: entry.family })));
 }
 
-function defaultRequest(input: CatalogFeedRequestInput): Promise<CatalogFeedRawResponse> {
+export function requestPinnedCatalogFeed(input: CatalogFeedRequestInput): Promise<CatalogFeedRawResponse> {
   return new Promise((resolve, reject) => {
     const url = new URL(input.url);
     const request = httpsRequest({
@@ -85,16 +85,16 @@ function discardResponse(response: CatalogFeedRawResponse): void {
   try { response.discard?.(); } catch { /* best-effort connection eviction */ }
 }
 
-async function readBody(response: CatalogFeedRawResponse): Promise<string> {
+export async function readCatalogFeedBody(response: CatalogFeedRawResponse, maximumBytes = MAX_BYTES): Promise<string> {
   if (response.headers.get("content-encoding") !== null && response.headers.get("content-encoding")?.toLowerCase() !== "identity") fail("catalog_feed_response_invalid");
   const rawLength = response.headers.get("content-length");
-  if (rawLength !== null && (!/^(?:0|[1-9]\d*)$/.test(rawLength) || Number(rawLength) > MAX_BYTES)) fail("catalog_feed_response_too_large");
+  if (rawLength !== null && (!/^(?:0|[1-9]\d*)$/.test(rawLength) || Number(rawLength) > maximumBytes)) fail("catalog_feed_response_too_large");
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const raw of response.body) {
     const chunk = raw instanceof Uint8Array ? new Uint8Array(raw) : fail("catalog_feed_response_invalid");
     total += chunk.byteLength;
-    if (total > MAX_BYTES) fail("catalog_feed_response_too_large");
+    if (total > maximumBytes) fail("catalog_feed_response_too_large");
     chunks.push(chunk);
   }
   if (total < 1) fail("catalog_feed_response_invalid");
@@ -132,7 +132,7 @@ async function fetchWithinAuthority(urlValue: string, signal: AbortSignal, deps:
     if (response.status !== 200) { discardResponse(response); fail("catalog_feed_response_invalid"); }
     try {
       const selectedMediaType = mediaType(response.headers.get("content-type"));
-      const body = await readBody(response);
+      const body = await readCatalogFeedBody(response);
       return Object.freeze({ mediaType: selectedMediaType, body });
     } catch (caught) {
       discardResponse(response);
@@ -151,7 +151,7 @@ export async function fetchCatalogFeed(value: unknown, dependencies: CatalogFeed
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await Promise.race([
-      fetchWithinAuthority(url, controller.signal, { lookup: dependencies.lookup ?? defaultLookup, request: dependencies.request ?? defaultRequest }),
+      fetchWithinAuthority(url, controller.signal, { lookup: dependencies.lookup ?? resolveCatalogFeedAddresses, request: dependencies.request ?? requestPinnedCatalogFeed }),
       new Promise<never>((_, reject) => controller.signal.addEventListener("abort", () => reject(new CatalogFeedError("catalog_feed_timeout")), { once: true })),
     ]);
   } finally {

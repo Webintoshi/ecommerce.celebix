@@ -1,3 +1,10 @@
+export const PUSULA_INTEGRATIONS_DESTINATION = {
+  href: "/settings/integrations",
+  label: "Entegrasyonlar",
+  description: "Pusula · Ürünler ve fiyatlar",
+  icon: "plug",
+} as const;
+
 export const SETTINGS_GROUPS = [
   { title: "Mağaza", illustration: "store", items: [
     { href: "/settings/general", label: "Genel", description: "Mağaza bilgileri", icon: "store" },

@@ -17,6 +17,7 @@ test("settings navigation exposes appearance destinations without legacy banner 
     { label: "Giriş güvenliği", href: "/settings/security" },
     { label: "Ödeme", href: "/settings/payment" },
     { label: "Fiyatlandırma", href: "/settings/pricing" },
+    { label: "Paketim", href: "/settings/plan" },
     { label: "Kargo", href: "/settings/shipping" },
     { label: "Bildirimler", href: "/settings/notifications" },
     { label: "Analitik ve sepet", href: "/settings/analytics" },

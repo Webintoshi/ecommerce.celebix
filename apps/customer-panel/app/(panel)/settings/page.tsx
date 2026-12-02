@@ -1,10 +1,10 @@
 import { commercialNavigationLocks } from "@/lib/commercial-packages/route-model";
-import { isMerchantActionAllowed } from "@celebix/saas-contracts";
 
-import { MerchantFamilyOverview } from "@/components/merchant-admin/MerchantFamilyOverview";
+import { SettingsOverview } from "@/components/settings/SettingsOverview";
 import { requireServerPanelAccess } from "@/lib/server-access";
+import { canUsePusulaPilot } from "@/lib/server-pusula/config";
 
 export default async function SettingsPage() {
   const { tenantContext } = await requireServerPanelAccess();
-  return <MerchantFamilyOverview family="settings" lockedNavigationHrefs={commercialNavigationLocks(tenantContext)} canManage={isMerchantActionAllowed(tenantContext.membership.role, "configuration.manage")} />;
+  return <SettingsOverview lockedNavigationHrefs={commercialNavigationLocks(tenantContext)} showPusula={canUsePusulaPilot(tenantContext)} />;
 }

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanelTopbarBridge } from "@/components/panel/PanelTopbarChrome";
-import { SETTINGS_DESTINATIONS } from "./settings-navigation";
+import { PUSULA_INTEGRATIONS_DESTINATION, SETTINGS_DESTINATIONS } from "./settings-navigation";
 import styles from "./settings-workspace.module.css";
 
 export function SettingsWorkspace({ children, route }: { children: ReactNode; route?: string }) {
@@ -17,7 +17,9 @@ export function SettingsWorkspace({ children, route }: { children: ReactNode; ro
   const [destination, setDestination] = useState("");
   const [pendingNavigation, setPendingNavigation] = useState("");
   const navigationLink = useRef<HTMLAnchorElement>(null);
-  const current = SETTINGS_DESTINATIONS.find(({ href }) => path === href || path.startsWith(`${href}/`));
+  const destinations = path === PUSULA_INTEGRATIONS_DESTINATION.href
+    ? [...SETTINGS_DESTINATIONS, PUSULA_INTEGRATIONS_DESTINATION] : SETTINGS_DESTINATIONS;
+  const current = destinations.find(({ href }) => path === href || path.startsWith(`${href}/`));
   const label = current?.label ?? "Ayarlar";
 
   function navigate(href: string) { setPendingNavigation(href); }
@@ -69,7 +71,7 @@ export function SettingsWorkspace({ children, route }: { children: ReactNode; ro
     {current ? <div className={styles.mobileNavigation}>
       <Link href="/settings" aria-label="Ayarlara dön"><ArrowLeft size={18} aria-hidden="true" /></Link>
       <label><span className={styles.srOnly}>Ayar bölümü</span><select value={current.href} onChange={(event) => navigate(event.target.value)}>
-        {SETTINGS_DESTINATIONS.map(({ href, label: option }) => <option key={href} value={href}>{option}</option>)}
+        {destinations.map(({ href, label: option }) => <option key={href} value={href}>{option}</option>)}
       </select></label>
     </div> : null}
     <Link ref={navigationLink} href={pendingNavigation || path} hidden tabIndex={-1} aria-hidden="true" />

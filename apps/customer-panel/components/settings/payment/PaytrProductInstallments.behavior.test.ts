@@ -44,7 +44,9 @@ test("live PayTR display uses a separate Save and reuses its operation on an unc
     assert.equal(host.querySelectorAll("form").length, 2);
     const display = [...host.querySelectorAll("form")][1] as HTMLFormElement;
     const toggle = display.querySelector<HTMLInputElement>("[role=switch]")!;
-    const submit = () => act(async () => display.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true })));
+    const submit = () => act(async () => display.dispatchEvent(
+      new window.Event("submit", { bubbles: true, cancelable: true }) as unknown as Event,
+    ));
     assert.equal(toggle.checked, false);
     assert.equal(display.querySelector("input[name=token]"), null);
     await act(async () => toggle.click());
