@@ -15,7 +15,10 @@ function errorResponse(code: string, status: number) {
 
 export async function POST(request: Request) {
   try {
-    if (request.body !== null || new URL(request.url).search) return errorResponse("invalid_input", 400);
+    // Next can provide a body stream for a POST with zero bytes.
+    const contentLength = request.headers.get("content-length");
+    if (new URL(request.url).search || (contentLength !== null && contentLength !== "0")
+      || request.headers.has("transfer-encoding")) return errorResponse("invalid_input", 400);
     const access = await resolveDefaultServerPanelAccessRuntime();
     const runtime = resolveServerCatalogRuntime(access);
     if (!runtime) return errorResponse("pusula_service_unavailable", 503);
